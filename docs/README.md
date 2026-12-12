@@ -27,7 +27,7 @@ de estadísticas. Ver [esquema objetivo y pruebas](../database/README.md).
 - [ADR-0002 — WebSocket](./03-adr/ADR-0002-transporte-websocket.md)
 - [ADR-0003 — Cliente sin framework](./03-adr/ADR-0003-cliente-sin-framework.md)
 - [ADR-0004 — Estado en memoria](./03-adr/ADR-0004-estado-en-memoria.md)
-- [ADR-0005 — Registro efímero](./03-adr/ADR-0005-registro-efimero.md)
+- [ADR-0005 — Registro efímero (unicidad reemplazada por ADR-0013)](./03-adr/ADR-0005-registro-efimero.md)
 - [ADR-0006 — Temporizador autoritativo](./03-adr/ADR-0006-temporizador-autoritativo.md)
 - [ADR-0007 — Broadcast agregado](./03-adr/ADR-0007-broadcast-agregado.md)
 - [ADR-0008 — Animaciones CSS](./03-adr/ADR-0008-animaciones-css-nativas.md)
@@ -35,9 +35,10 @@ de estadísticas. Ver [esquema objetivo y pruebas](../database/README.md).
 - [ADR-0010 — Soporte de Markdown](./03-adr/ADR-0010-soporte-markdown.md)
 - [ADR-0011 — Takeover de sesión](./03-adr/ADR-0011-takeover-sesion.md)
 - [ADR-0012 — Persistencia de estadísticas en SQLite (supersedido por ADR-0014)](./03-adr/ADR-0012-persistencia-estadisticas-sqlite.md)
-- [ADR-0013 — Identidad del alumno](./03-adr/ADR-0013-identidad-del-alumno.md)
+- [ADR-0013 — Identidad del alumno (aceptado)](./03-adr/ADR-0013-identidad-del-alumno.md)
 - [ADR-0014 — PostgreSQL y ChameleonDB (aceptado)](./03-adr/ADR-0014-postgresql-chameleondb.md)
 - [ADR-0015 — Independencia de proyectos y uso de herramientas externas](./03-adr/ADR-0015-independencia-de-proyectos.md)
+- [ADR-0016 — Control de preguntas y recuperación de la sala](./03-adr/ADR-0016-ciclo-pregunta-y-sesiones.md)
 
 ## 04 — Gherkin (comportamiento observable)
 

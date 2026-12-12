@@ -4,10 +4,10 @@
 
 | Métrica | Objetivo | Cómo se mide |
 |---|---|---|
-| Conexiones concurrentes soportadas | 200 + docente | `k6` con 141 WebSockets |
+| Conexiones concurrentes soportadas | 200 + docente | `k6` con 201 WebSockets |
 | Latencia p95 answer → ack | < 200 ms | Instrumentación de timestamps en k6 |
-| Memoria del servidor con 141 clientes | < 100 MB RSS | `ps` / métricas del proceso |
-| CPU del servidor con 141 clientes | < 25 % de 1 vCPU | `top` durante prueba |
+| Memoria del servidor con 201 clientes | < 100 MB RSS | `ps` / métricas del proceso |
+| CPU del servidor con 201 clientes | < 25 % de 1 vCPU | `top` durante prueba |
 | Bundle del cliente (gzip) | < 150 KB | `du` sobre assets comprimidos |
 | Requests a dominios externos desde el cliente | 0 | DevTools Network |
 | RAM del cliente con Zoom abierto | +50 MB máx | DevTools Memory |
@@ -17,8 +17,8 @@
 | Métrica | Objetivo | Cómo se mide |
 |---|---|---|
 | Tiempo de join (código → dentro) | < 15 s | Cronómetro en prueba con alumnos |
-| Alumnos que logran responder pregunta 1 | > 95 % | Log del servidor |
-| Alumnos que completan la partida sin re-join manual | > 90 % | Log del servidor |
+| Alumnos que logran responder pregunta 1 | > 95 % | Conteo agregado en memoria |
+| Alumnos que completan la partida sin re-join manual | > 90 % | Conteo agregado en memoria |
 | Percepción de fluidez del docente | "igual o mejor que Wayground" | Encuesta breve post-clase |
 
 ## Criterio de "superador"

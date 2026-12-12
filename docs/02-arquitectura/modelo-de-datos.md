@@ -9,6 +9,7 @@ Solo los agregados y sus metadatos se conservan para el reporte.
 type Room struct {
     Code         string
     Teacher      *Client
+    TeacherToken string // reconexión de sala, independiente de TEACHER_TOKEN
     Students     map[string]*Client  // key: studentId
     Phase        Phase               // lobby | question_open | question_closed | finished
     Quiz         *Quiz
@@ -16,14 +17,12 @@ type Room struct {
     CurrentQuestion *Question
     Answers      map[string]Answer   // key: studentId, de la pregunta actual
     Scores       map[string]int      // key: studentId
-    StartedAt    time.Time
+    StartedAt    time.Time // inicio de la partida
+    QuestionStartsAt time.Time
     QuestionEndsAt time.Time
     broadcast    chan []byte
     mu           sync.RWMutex
 }
-
-Client
-go
 
 type Client struct {
     ID          string       // s_<8 hex> o t_<8 hex>
@@ -38,18 +37,16 @@ type Client struct {
     LastSeen    time.Time
 }
 
-Question / Quiz
-go
-
 type Quiz struct {
     ID        string
     Title     string
+    Version   int
     Questions []Question
 }
 
 type Question struct {
     ID            string
-    Text          string
+    Text          []Node
     Options       []Option   // 2 a 4 opciones
     CorrectID     string
     DurationMs    int        // ventana de respuesta
@@ -57,11 +54,8 @@ type Question struct {
 
 type Option struct {
     ID   string
-    Text string
+    Text []Node
 }
-
-Answer
-go
 
 type Answer struct {
     StudentID string
@@ -71,31 +65,25 @@ type Answer struct {
 }
 ```
 
+`Node` representa un nodo plano del AST definido en el [protocolo](protocolo-websocket.md).
+Estos tipos ilustran el estado lógico. La sesión sobrevive a la conexión física.
+
 ## Índices y búsquedas
 
-    Alumnos por studentId: mapa directo.
+- Indexar alumnos, respuestas y puntajes por `studentId`. Mantener por separado
+  el índice efímero de tokens de reconexión y el contador de altas por apodo
+  base equivalente (ADR-0013). Nunca buscar alumnos por email.
+- Reemplazar la última respuesta válida y su tiempo para cada alumno. Al
+  consolidar la pregunta, conservar los agregados en memoria para el reporte
+  y el resultado propio necesario para reconectar.
+- Una reconexión cambia la conexión. No reinicia el puntaje ni las respuestas.
 
-    Alumnos por nickname: mapa auxiliar para detectar duplicados en join.
+## Ciclo de vida
 
-    Alumnos por sessionToken: mapa auxiliar para reconexión.
-
-    No se indexa por email: es opcional y no se usa para lookup.
-
-Ciclo de vida
-
-    hub.Create() → room vacía.
-
-    teacher.join → setea Teacher.
-
-    student.join × N → llena Students.
-
-    teacher.start → Phase = question_open, CurrentIndex = 0.
-
-    ... preguntas ...
-
-    teacher.advance en la última → Phase = finished, emite podio.
-
-    teacher.close → hub.Delete(code), conexiones cerradas, memoria liberada.
+`teacher.create` abre el lobby. `teacher.start` abre la primera pregunta
+(índice 0). El vencimiento o `teacher.closeQuestion` deja la sala en resultados.
+`teacher.advance` abre la siguiente o pasa a `finished`. `teacher.close` libera
+la sala e invalida los tokens. Ver [transiciones](protocolo-websocket.md#control-de-la-partida).
 
 ## Estadísticas de cierre (ADR-0014)
 

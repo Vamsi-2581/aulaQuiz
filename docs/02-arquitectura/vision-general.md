@@ -30,8 +30,8 @@ de contacto es el alumno mirando la pantalla compartida del docente.
     │               ├─► /play        (cliente alumno)          │
     │               └─► /ws          (WebSocket)               │
     │                                                          │
-    │  Hub (registro de salas)                                 │
-    │   └─ Room (una por código)                               │
+    │  Hub (una sala activa)                                   │
+    │   └─ Room (por código)                                   │
     │       ├─ mutex + estado de la partida                    │
     │       ├─ mapa de clientes (docente + alumnos)            │
     │       ├─ canal de broadcast                              │
