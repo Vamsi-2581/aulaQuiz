@@ -70,7 +70,7 @@ El servidor mantiene la sesión viva **60 segundos** tras la desconexión.
 ## RF-11 — Cierre de sala
 
 El docente cierra la sala. Todos los clientes reciben el evento, se muestra un
-mensaje final y los datos de la sala se descartan del servidor.
+mensaje final y se descarta el estado individual. El cierre no espera al guardado del reporte.
 
 ## RF-12 — Markdown en preguntas y opciones
 
@@ -102,3 +102,10 @@ Si el docente pierde la conexión durante una partida, el juego **no se pausa**.
 Los alumnos reciben `teacher.disconnected`. Al reconectar, el docente recibe
 `room.snapshot` con el estado vigente y puede continuar. Los alumnos reciben
 `teacher.reconnected`.
+
+## RF-17 — Reporte post-partida
+
+El docente autenticado puede consultar los participantes totales y, por
+pregunta, los aciertos, la distribución por opción y el tiempo medio de las
+respuestas finales aceptadas. Si falla el guardado, el panel indica que el
+reporte no está disponible. El cierre repetido no duplica resultados.

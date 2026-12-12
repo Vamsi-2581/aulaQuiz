@@ -22,13 +22,10 @@
 - [ ] `internal/room` con estados `lobby → question_open → question_closed → finished`
 - [ ] `internal/client` con lectura/escritura concurrente, ping/pong y takeover (ADR-0011)
 - [ ] `internal/domain` con `StatsRepository` (interfaz)
-- [ ] `internal/storage/sqlite`: apertura, migraciones embebidas, `user_version`
-- [ ] `internal/storage/sqlite`: implementación de `StatsRepository`
-      (escritura al cerrar sala, lectura para reporte)
+- [ ] Ensayo temprano de ráfagas con 200 clientes antes de integrar persistencia
 - [ ] `internal/auth`: interfaz `Authenticator`, implementación `StaticToken`
       (Fase 1)
-- [ ] Tests unitarios de `domain/scoring`, `domain/ranking`, `markdown`,
-      `storage/sqlite` (con SQLite en memoria)
+- [ ] Tests unitarios de `domain/scoring`, `domain/ranking` y `markdown`
 
 ## Fase 2 — Cliente mínimo
 
@@ -46,7 +43,14 @@
 - [ ] Render de avatar en cliente (CSS + inicial)
 - [ ] Animación de podio al finalizar
 
-## Fase 4 — Pruebas
+## Fase 4 — Estadísticas y pruebas
+
+- [x] Aceptar ADR-0014 y definir el [esquema objetivo](../../database/schema.expected.sql)
+- [ ] Elegir el driver PostgreSQL mediante ADR
+- [ ] Verificar las migraciones contra el [contrato de aulaQuiz](../../database/README.md)
+- [ ] Revisar SQL inicial, actualización y restauración
+- [ ] Implementar `StatsRepository` en `internal/storage/postgres` y probar aislamiento
+- [ ] Reporte docente autenticado y prueba de cierre con PostgreSQL caído
 
 - [ ] Features Gherkin como tests de integración (usando `godog` o equivalente)
 - [ ] Script k6 para los 5 escenarios de carga
@@ -54,7 +58,7 @@
 
 ## Fase 5 — Piloto en clase real
 
-- [ ] Despliegue en VPS
+- [ ] Medir costo y estabilidad de VPS o plataforma administrada y documentar instalación propia
 - [ ] Clase con 200 alumnos por Zoom
 - [ ] Recolección de métricas y feedback
 - [ ] Ajustes post-piloto
@@ -71,20 +75,19 @@
 - [ ] Test de carga en Wi-Fi de aula
 - [ ] Consideraciones de NAT y contención de espectro
 
-## Fase 1.5 — Estadísticas y reportes (post-piloto)
+## Reportes posteriores al MVP
 
-- [ ] Comando `aulaquiz report --quiz <id> --last <n>` que lee SQLite y
+- [ ] Comando `aulaquiz report --quiz <id> --last <n>` que lee PostgreSQL y
       muestra promedios por pregunta
-- [ ] Endpoint `GET /teacher/report/:sessionId` para el panel docente
 - [ ] Multi-quiz: `QUIZ_DIR` en vez de `QUIZ_PATH`, selector en el panel
-- [ ] Backup documentado (`cp data/tenants/default.db backup/`)
+- [ ] Evaluar donaciones voluntarias para cubrir infraestructura
 
-## Fase 2 — Multi-tenant
+## Multi-tenant (futuro)
 
 Ver `docs/02-arquitectura/modelo-tenant.md` para la estrategia completa.
 
 - [ ] OAuth para docentes (recomendado: `goth`)
-- [ ] Un archivo SQLite por tenant (`data/tenants/<tenant_id>.db`)
+- [ ] ADR de aislamiento en PostgreSQL antes de compartir instancias
 - [ ] Selector de quiz filtrado por tenant
 - [ ] Panel de reportes filtrado por tenant
 - [ ] Migración de datos existentes (`default` → tenant real)

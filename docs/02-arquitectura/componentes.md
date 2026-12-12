@@ -66,6 +66,13 @@ Assets embebidos con `//go:embed`:
 - `web/play.html` + `web/play.js` + `web/play.css`
 - `web/shared.css`, `web/shared.js`
 
+## Estadísticas (ADR-0014)
+
+`internal/domain` define `StatsRepository`. El adaptador en
+`internal/storage/postgres` recibe el tenant por contexto. El cierre libera
+la sala antes de hacer E/S. ChameleonDB se ejecuta fuera de la aplicación.
+La incorporación del driver PostgreSQL requiere un ADR específico.
+
 ## Dependencias permitidas
 
 - `github.com/coder/websocket`

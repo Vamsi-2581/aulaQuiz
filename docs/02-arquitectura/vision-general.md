@@ -46,7 +46,8 @@ de contacto es el alumno mirando la pantalla compartida del docente.
 ## Principios
 
 1. **Estado autoritativo en el servidor.** El cliente es un renderizador.
-2. **Un solo proceso.** No hay microservicios ni servicios externos.
+2. **Un proceso Go por instancia.** La sala funciona sin acceso a PostgreSQL.
+   El cierre envía agregados a `StatsRepository`, que también sirve los reportes.
 3. **Broadcast agregado.** El servidor no retransmite mensajes individuales;
    agrega y emite a intervalos o al cierre de eventos (ADR-0007).
 4. **Snapshots idempotentes.** Cualquier cliente que se reconecta recibe un

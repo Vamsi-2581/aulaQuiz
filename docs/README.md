@@ -2,6 +2,9 @@
 
 Índice de la documentación. Todo lo relevante vive acá.
 
+El [ADR-0014](03-adr/ADR-0014-postgresql-chameleondb.md) define la persistencia
+de estadísticas. Ver [esquema objetivo y pruebas](../database/README.md).
+
 ## 01 — Requerimientos
 
 - [Alcance](./01-requerimientos/alcance.md)
@@ -31,7 +34,10 @@
 - [ADR-0009 — Avatares generados](./03-adr/ADR-0009-avatares-generados-localmente.md)
 - [ADR-0010 — Soporte de Markdown](./03-adr/ADR-0010-soporte-markdown.md)
 - [ADR-0011 — Takeover de sesión](./03-adr/ADR-0011-takeover-sesion.md)
-- [ADR-0012 — Persistencia de estadísticas en SQLite](./03-adr/ADR-0012-persistencia-estadisticas-sqlite.md)
+- [ADR-0012 — Persistencia de estadísticas en SQLite (supersedido por ADR-0014)](./03-adr/ADR-0012-persistencia-estadisticas-sqlite.md)
+- [ADR-0013 — Identidad del alumno](./03-adr/ADR-0013-identidad-del-alumno.md)
+- [ADR-0014 — PostgreSQL y ChameleonDB (aceptado)](./03-adr/ADR-0014-postgresql-chameleondb.md)
+- [ADR-0015 — Independencia de proyectos y uso de herramientas externas](./03-adr/ADR-0015-independencia-de-proyectos.md)
 
 ## 04 — Gherkin (comportamiento observable)
 
@@ -41,6 +47,7 @@
 - [Puntaje y ganadores](./04-gherkin/04-puntaje-y-ganadores.feature)
 - [Avatares](./04-gherkin/05-avatares.feature)
 - [Markdown](./04-gherkin/06-markdown.feature)
+- [Estadísticas](./04-gherkin/07-estadisticas.feature)
 
 ## 05 — Flujos
 
@@ -52,6 +59,7 @@
 
 - [Métricas de éxito](./06-operacion/metricas-de-exito.md)
 - [Plan de pruebas de carga](./06-operacion/plan-de-pruebas-carga.md)
+- [Criterios de integración de ChameleonDB](./06-operacion/chameleondb.md)
 
 ## 07 — Varios
 

@@ -18,7 +18,7 @@ propone resolución y abre ADR.
 | 8 | Multi-tenant en operación (Fase 2) | ver `modelo-tenant.md` |
 | 9 | OAuth para docentes (Fase 2) | ver `modelo-tenant.md` |
 | 10 | Modelo freemium / monetización (Fase 3+) | no decidido |
-| 11 | Aislamiento físico por tenant: `.db` por tenant vs. tabla compartida | decisión de Fase 2 |
+| 11 | Aislamiento entre tenants en PostgreSQL | decisión de Fase 2 |
 
 ## Resueltas (referencia)
 
@@ -33,6 +33,6 @@ propone resolución y abre ADR.
 | Docente desconectado | El timer no se pausa; `teacher.disconnected` / `teacher.reconnected` |
 | Formato del nickname | protocolo, sección "Validación de nickname" |
 | Quiz inválido al arrancar | `formato-quiz.md`, validación bloqueante |
-| Persistencia de estadísticas | SQLite, hot path intacto (ADR-0012 propuesto) |
 | Multi-tenant | Estrategia documentada en `modelo-tenant.md`; esquema preparado desde Fase 1 |
-| Datos de alumnos persistidos | Ninguno (ADR-0005 + ADR-0012) |
+| Persistencia de estadísticas | PostgreSQL y ChameleonDB para el diseño del esquema (ADR-0014) |
+| Datos de alumnos persistidos | Ninguno (ADR-0005 + ADR-0014) |
