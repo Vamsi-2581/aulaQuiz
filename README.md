@@ -54,9 +54,16 @@ Podés revisar las especificaciones o [probar el contrato SQL](database/README.m
 
 ## Cómo colaborar
 
-Empezá por la [guía de contribución](CONTRIBUTING.md) y los
+En el [tablero del MVP](https://github.com/users/dperalta86/projects/2), buscá
+**Ready** para ver tareas disponibles. Cada issue indica el hito, qué entregar y
+cómo comprobarlo. Para empezar sin instalar Go podés trabajar en ejemplos de
+puntaje, escenarios de reconexión o accesibilidad del ingreso.
+
+Consultá la [guía de contribución](CONTRIBUTING.md) y los
 [issues para empezar](https://github.com/dperalta86/aulaQuiz/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
-Podés enviar un PR desde tu fork sin permisos de escritura en este repositorio.
+Comentá en el issue para coordinar y abrí una PR en borrador desde tu fork.
+No necesitás permisos de escritura. Para pedir ayuda, contá qué probaste y
+dónde te trabaste, siempre con datos ficticios.
 
 ## Licencia
 
