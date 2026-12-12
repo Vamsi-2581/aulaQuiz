@@ -20,12 +20,23 @@ jobs:
     outputs:
       has-go: ${{ steps.check.outputs.has-go }}
       has-web: ${{ steps.check.outputs.has-web }}
+      has-sql: ${{ steps.check.outputs.has-sql }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verificar formato de las líneas modificadas
+        run: git diff --check HEAD^1 HEAD
       - id: check
         run: |
-          if [ -f go.mod ]; then echo "has-go=true" >> $GITHUB_OUTPUT; else echo "has-go=false" >> $GITHUB_OUTPUT; fi
-          if [ -d web ]; then echo "has-web=true" >> $GITHUB_OUTPUT; else echo "has-web=false" >> $GITHUB_OUTPUT; fi
+          if test -f go.mod; then echo "has-go=true" >> "$GITHUB_OUTPUT"; fi
+          if test -d web; then echo "has-web=true" >> "$GITHUB_OUTPUT"; fi
+          if test -d database; then echo "has-sql=true" >> "$GITHUB_OUTPUT"; fi
+          if git ls-files -- '*.go' | grep -q . && ! test -f go.mod; then
+            echo "::error::Hay archivos Go pero falta go.mod en la raíz"
+            exit 1
+          fi
 
   go:
     name: Go build & test
@@ -34,10 +45,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: true
+          cache-dependency-path: go.mod
       - name: gofmt
         run: |
           unformatted=$(gofmt -l .)
@@ -48,10 +62,37 @@ jobs:
           fi
       - name: go vet
         run: go vet ./...
-      - name: go test
-        run: go test -race -count=1 ./...
+      - name: Pruebas con detección de carreras
+        run: go test -race -count=1 -coverprofile="$RUNNER_TEMP/coverage.out" ./...
+      - name: Cobertura de dominio y sala
+        run: |
+          awk '
+            /\/internal\/(domain|room)\// {
+              total += $2
+              if ($3 > 0) covered += $2
+            }
+            END {
+              if (!total) {
+                print "Sin sentencias de dominio o sala para medir"
+                exit 0
+              }
+              printf "Cobertura de dominio y sala: %.2f%% (%d/%d)\n", 100*covered/total, covered, total
+              if (100*covered < 70*total) exit 1
+            }
+          ' "$RUNNER_TEMP/coverage.out"
       - name: go build
         run: go build ./...
+
+  postgres:
+    name: Contrato PostgreSQL
+    needs: detect
+    if: needs.detect.outputs.has-sql == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sh database/test.sh
 
   frontend-budget:
     name: Frontend bundle budget
@@ -60,16 +101,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Verificar tamaño gzipped < 150 KB
         run: |
           total=0
           while IFS= read -r -d '' f; do
-            size=$(gzip -c "$f" | wc -c)
+            size=$(gzip -nc "$f" | wc -c)
             total=$((total + size))
           done < <(find web -type f \( -name '*.html' -o -name '*.css' -o -name '*.js' \) -print0)
-          echo "Total gzipped: $total bytes (límite: 153600)"
-          if [ "$total" -gt 153600 ]; then
-            echo "::error::Bundle excede 150 KB gzipped"
+          echo "Total gzipped: $total bytes (límite exclusivo: 153600)"
+          if [ "$total" -ge 153600 ]; then
+            echo "::error::El bundle debe pesar menos de 150 KB gzipped"
             exit 1
           fi
 
@@ -78,8 +121,36 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Chequear links markdown
         uses: lycheeverse/lychee-action@v2
         with:
           args: --no-progress --offline '**/*.md'
-          fail: false
+          fail: true
+
+  required:
+    name: Verificación de PR
+    if: always()
+    needs: [detect, go, postgres, frontend-budget, docs-links]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Comprobar el resultado de cada control aplicable
+        env:
+          DETECT: ${{ needs.detect.result }}
+          DOCS: ${{ needs.docs-links.result }}
+          GO: ${{ needs.go.result }}
+          WEB: ${{ needs.frontend-budget.result }}
+          SQL: ${{ needs.postgres.result }}
+          HAS_GO: ${{ needs.detect.outputs.has-go }}
+          HAS_WEB: ${{ needs.detect.outputs.has-web }}
+          HAS_SQL: ${{ needs.detect.outputs.has-sql }}
+        run: |
+          check_component() {
+            if [ "$1" = true ]; then test "$2" = success; else test "$2" = skipped; fi
+          }
+          test "$DETECT" = success
+          test "$DOCS" = success
+          check_component "$HAS_GO" "$GO"
+          check_component "$HAS_WEB" "$WEB"
+          check_component "$HAS_SQL" "$SQL"
