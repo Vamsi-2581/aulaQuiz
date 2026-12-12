@@ -1,6 +1,7 @@
 # Modelo de datos
 
-Todo en memoria. No hay persistencia. Al cerrar una sala, sus datos se descartan.
+El estado individual vive en memoria y se descarta al cerrar la sala.
+Solo los agregados y sus metadatos se conservan para el reporte.
 
 ## `Room`
 
@@ -8,6 +9,7 @@ Todo en memoria. No hay persistencia. Al cerrar una sala, sus datos se descartan
 type Room struct {
     Code         string
     Teacher      *Client
+    TeacherToken string // reconexión de sala, independiente de TEACHER_TOKEN
     Students     map[string]*Client  // key: studentId
     Phase        Phase               // lobby | question_open | question_closed | finished
     Quiz         *Quiz
@@ -15,14 +17,12 @@ type Room struct {
     CurrentQuestion *Question
     Answers      map[string]Answer   // key: studentId, de la pregunta actual
     Scores       map[string]int      // key: studentId
-    StartedAt    time.Time
+    StartedAt    time.Time // inicio de la partida
+    QuestionStartsAt time.Time
     QuestionEndsAt time.Time
     broadcast    chan []byte
     mu           sync.RWMutex
 }
-
-Client
-go
 
 type Client struct {
     ID          string       // s_<8 hex> o t_<8 hex>
@@ -37,18 +37,16 @@ type Client struct {
     LastSeen    time.Time
 }
 
-Question / Quiz
-go
-
 type Quiz struct {
     ID        string
     Title     string
+    Version   int
     Questions []Question
 }
 
 type Question struct {
     ID            string
-    Text          string
+    Text          []Node
     Options       []Option   // 2 a 4 opciones
     CorrectID     string
     DurationMs    int        // ventana de respuesta
@@ -56,11 +54,8 @@ type Question struct {
 
 type Option struct {
     ID   string
-    Text string
+    Text []Node
 }
-
-Answer
-go
 
 type Answer struct {
     StudentID string
@@ -68,29 +63,49 @@ type Answer struct {
     At        time.Time  // reloj del servidor
     Elapsed   time.Duration
 }
+```
 
-Índices y búsquedas
+`Node` representa un nodo plano del AST definido en el [protocolo](protocolo-websocket.md).
+Estos tipos ilustran el estado lógico. La sesión sobrevive a la conexión física.
 
-    Alumnos por studentId: mapa directo.
+## Índices y búsquedas
 
-    Alumnos por nickname: mapa auxiliar para detectar duplicados en join.
+- Indexar alumnos, respuestas y puntajes por `studentId`. Mantener por separado
+  el índice efímero de tokens de reconexión y el contador de altas por apodo
+  base equivalente (ADR-0013). Nunca buscar alumnos por email.
+- Reemplazar la última respuesta válida y su tiempo para cada alumno. Al
+  consolidar la pregunta, conservar los agregados en memoria para el reporte
+  y el resultado propio necesario para reconectar.
+- Una reconexión cambia la conexión. No reinicia el puntaje ni las respuestas.
 
-    Alumnos por sessionToken: mapa auxiliar para reconexión.
+## Ciclo de vida
 
-    No se indexa por email: es opcional y no se usa para lookup.
+`teacher.create` abre el lobby. `teacher.start` abre la primera pregunta
+(índice 0). El vencimiento o `teacher.closeQuestion` deja la sala en resultados.
+`teacher.advance` abre la siguiente o pasa a `finished`. `teacher.close` libera
+la sala e invalida los tokens. Ver [transiciones](protocolo-websocket.md#control-de-la-partida).
 
-Ciclo de vida
+## Estadísticas de cierre (ADR-0014)
 
-    hub.Create() → room vacía.
+Ver [SQL objetivo](../../database/schema.expected.sql) y [pruebas](../../database/README.md).
 
-    teacher.join → setea Teacher.
+Cada instancia tiene una base PostgreSQL propia. Todas las tablas incluyen
+`tenant_id` (texto). El servidor obtiene su valor del contexto, `default` en v1.
+Los identificadores de quiz y sesión son UUID internos. Un quiz corresponde
+a una versión inmutable del archivo para interpretar las opciones del reporte.
 
-    student.join × N → llena Students.
+| Tabla | Claves y relaciones | Otros campos |
+|---|---|---|
+| `tenants` | PK `tenant_id` | `name` |
+| `quizzes` | PK `(tenant_id, id)`, FK a `tenants` | `title`, `version`, `file_hash` |
+| `game_sessions` | PK `(tenant_id, id)`, FK `(tenant_id, quiz_id)` a `quizzes` | `started_at`, `finished_at`, `participants` |
+| `question_stats` | PK `(tenant_id, session_id, question_index)`, FK `(tenant_id, session_id)` a `game_sessions` con borrado en cascada | `question_id`, `correct_count`, `total_answers`, `avg_elapsed_ms`, `option_counts` |
 
-    teacher.start → Phase = question_open, CurrentIndex = 0.
-
-    ... preguntas ...
-
-    teacher.advance en la última → Phase = finished, emite podio.
-
-    teacher.close → hub.Delete(code), conexiones cerradas, memoria liberada.
+El operador provisiona el tenant antes del uso. La transacción de cierre
+registra la versión del quiz si falta y guarda la sesión y sus preguntas.
+Los tiempos de inicio y fin son `TIMESTAMPTZ`. Los conteos por opción son
+un objeto `JSONB` con los IDs de opción como claves. Solo cuenta la última
+respuesta aceptada por alumno y pregunta. Los conteos son no negativos,
+suman el total de respuestas y los aciertos no pueden superar ese total.
+Sin respuestas, el promedio es nulo. La sesión se identifica por su UUID,
+incluso si se reutiliza el código de sala.

@@ -5,6 +5,12 @@ Característica: Render de Markdown en preguntas y opciones
   Antecedentes:
     Dado que el quiz tiene una pregunta con markdown técnico
 
+  Escenario: El servidor usa un único quiz
+    Dado que "QUIZ_PATH" identifica un archivo JSON válido
+    Y hay otro archivo JSON inválido en el mismo directorio
+    Cuando el servidor arranca
+    Entonces solo valida y carga el archivo indicado por "QUIZ_PATH"
+
   Escenario: El servidor parsea markdown a AST al cargar el quiz
     Cuando el servidor arranca con un quiz válido
     Entonces cada `text` de pregunta y opción es un array de nodos AST
@@ -28,7 +34,7 @@ Característica: Render de Markdown en preguntas y opciones
     Entonces falla la validación del quiz
 
   Escenario: Bloques de código preservan saltos
-    Dado una pregunta con ``` `` ```go\nfmt.Println(1)\n`` ``` ``
+    Dado que una pregunta contiene un bloque de código Go de dos líneas
     Cuando el cliente la renderiza
     Entonces el bloque aparece en `<pre><code>` con saltos preservados
 
@@ -38,6 +44,6 @@ Característica: Render de Markdown en preguntas y opciones
     Entonces "ls" aparece dentro de `<code>`
 
   Escenario: Nickname nunca se renderiza como markdown
-    Dado un alumno con nickname "**Ana**"
+    Dado un alumno con nickname "_Ana_"
     Cuando el cliente lo muestra en el ranking
-    Entonces aparece literalmente "**Ana**", sin negrita
+    Entonces aparece literalmente "_Ana_", sin cursiva

@@ -1,90 +1,84 @@
 # Roadmap MVP
 
-## Fase 0 — Documentación (este bloque)
+Las fases agrupan los [hitos de GitHub](https://github.com/dperalta86/aulaQuiz/milestones).
+Se puede trabajar en paralelo. Las etapas de aislamiento del modelo de tenant
+describen versiones de producto y no numeran estos hitos.
 
-- [x] Requerimientos funcionales y no funcionales
-- [x] Alcance y fuera de alcance
-- [x] Visión de arquitectura y componentes
-- [x] Protocolo WebSocket
-- [x] Modelo de datos
-- [x] ADRs 0001–0009
-- [x] Features Gherkin
-- [x] Flujos y diagramas
-- [x] Plan de pruebas de carga
+## Fase 0 — Fundaciones
 
-## Fase 1 — Esqueleto del servidor
+- [x] Alcance, requisitos, arquitectura, ADR, Gherkin y plan de carga.
+- [x] Convenciones de contribución y política de privacidad.
+- [ ] Completar CI de Go, crear el módulo y el servidor HTTP con `/ws`.
+- [ ] Implementar los mensajes de `internal/protocol` y probar el contrato con `httptest`.
 
-- [ ] `cmd/aulaquiz/main.go` con router y `/ws`
-- [ ] `internal/protocol` con structs de mensajes (incluye `Node` AST de ADR-0010)
-- [ ] `internal/markdown`: parser + validador + tests (ADR-0010)
-- [ ] `internal/quiz`: loader + validación bloqueante de `formato-quiz.md`
-- [ ] `internal/hub` con crear/get/delete de salas
-- [ ] `internal/room` con estados `lobby → question_open → question_closed → finished`
-- [ ] `internal/client` con lectura/escritura concurrente, ping/pong y takeover (ADR-0011)
-- [ ] `internal/domain` con `StatsRepository` (interfaz)
-- [ ] `internal/storage/sqlite`: apertura, migraciones embebidas, `user_version`
-- [ ] `internal/storage/sqlite`: implementación de `StatsRepository`
-      (escritura al cerrar sala, lectura para reporte)
-- [ ] `internal/auth`: interfaz `Authenticator`, implementación `StaticToken`
-      (Fase 1)
-- [ ] Tests unitarios de `domain/scoring`, `domain/ranking`, `markdown`,
-      `storage/sqlite` (con SQLite en memoria)
+## Fase 1 — Sala, lobby y partida (v1)
 
-## Fase 2 — Cliente mínimo
+- [ ] `internal/auth` con `Authenticator` y `StaticToken` para el docente.
+- [ ] `internal/hub` con una sola sala activa y `internal/room` con fases de partida.
+- [ ] `internal/client` con lectura, escritura, ping/pong y reemplazo de sesión.
+- [ ] Registro efímero, nombres resueltos, avatares y reconexión.
+- [ ] Puntaje, ranking y podio con pruebas unitarias de `internal/domain`.
+- [ ] Cierre manual o por tiempo y avance explícito. Probar ráfagas de 200 alumnos antes de integrar la base.
 
-- [ ] `web/render-ast.js` (ADR-0010)
-- [ ] `web/play.html` + `web/play.js`: join, lobby, responder, feedback
-- [ ] `web/teacher.html` + `web/teacher.js`: crear sala, ver participantes,
-      iniciar, avanzar, ver resultados
-- [ ] Animaciones CSS: barra de tiempo, selección, feedback
-- [ ] Reconexión con backoff y `room.snapshot`
-- [ ] Manejo de `session.takeover` (detener reintentos + aviso)
+## Fase 2 — Cliente (alumno y docente)
 
-## Fase 3 — Avatares y podio
+- [ ] `web/play.html` y `web/play.js` con ingreso, lobby, avatar, preguntas y resultados.
+- [ ] `web/teacher.html` y `web/teacher.js` con creación, contador e inicio de partida.
+- [ ] Separar **Cerrar pregunta**, **Siguiente** y **Cerrar sala**.
+- [ ] Barra de tiempo, selección, feedback y podio accesibles con CSS.
+- [ ] Reconexión con backoff, `room.snapshot` y manejo de `session.takeover`.
 
-- [ ] `domain/avatar` con derivación determinística
-- [ ] Render de avatar en cliente (CSS + inicial)
-- [ ] Animación de podio al finalizar
+## Fase 3 — Markdown y validación de quizzes
 
-## Fase 4 — Pruebas
+- [ ] `internal/markdown` con parser, validación y pruebas de AST (ADR-0010).
+- [ ] `internal/quiz` valida al arrancar el archivo indicado por `QUIZ_PATH`.
+- [ ] `web/render-ast.js` compartido por ambos paneles.
 
-- [ ] Features Gherkin como tests de integración (usando `godog` o equivalente)
-- [ ] Script k6 para los 5 escenarios de carga
-- [ ] Prueba con red degradada
+## Fase 4 — Estadísticas en PostgreSQL (ADR-0014)
 
-## Fase 5 — Piloto en clase real
+- [x] Aceptar ADR-0014 y definir el [esquema objetivo](../../database/schema.expected.sql).
+- [ ] Elegir el driver PostgreSQL mediante ADR.
+- [ ] Verificar instalación, actualización y restauración contra el [contrato SQL](../../database/README.md).
+- [ ] Definir `StatsRepository` en el dominio e implementar `internal/storage/postgres` con pruebas de aislamiento.
+- [ ] Reporte docente autenticado y prueba de cierre con PostgreSQL caído.
 
-- [ ] Despliegue en VPS
-- [ ] Clase con 200 alumnos por Zoom
-- [ ] Recolección de métricas y feedback
-- [ ] Ajustes post-piloto
+## Fase 5 — Hardening y calidad
 
-## Fase 6 — Publicación
+- [ ] Verificar los escenarios Gherkin con pruebas de integración.
+- [ ] Ejecutar los cinco escenarios de carga en k6, incluida la red degradada.
+- [ ] Comprobar presupuesto de assets, peticiones externas y seguridad del renderer.
+- [ ] Validar despliegue alojado e instalación propia, costos y estabilidad.
 
-- [ ] Licencia MIT
+## Piloto y publicación
+
+- [ ] Clase con 200 alumnos por Zoom.
+- [ ] Recolección de métricas agregadas, feedback y ajustes posteriores.
+
+- [x] Licencia MIT
 - [ ] README final con instrucciones de uso
 - [ ] Anuncio a la comunidad docente de la facultad
 
-## Fase 7 (post-MVP) — Modo presencial
+## Modo presencial (post-MVP)
 
 - [ ] Adaptar a red local (Raspberry Pi o servidor en el aula)
 - [ ] Test de carga en Wi-Fi de aula
 - [ ] Consideraciones de NAT y contención de espectro
 
-## Fase 1.5 — Estadísticas y reportes (post-piloto)
+## Otras propuestas posteriores al MVP
 
-- [ ] Comando `aulaquiz report --quiz <id> --last <n>` que lee SQLite y
+- [ ] Evaluar visor histórico de partidas y editor visual de quizzes.
+
+- [ ] Comando `aulaquiz report --quiz <id> --last <n>` que lee PostgreSQL y
       muestra promedios por pregunta
-- [ ] Endpoint `GET /teacher/report/:sessionId` para el panel docente
 - [ ] Multi-quiz: `QUIZ_DIR` en vez de `QUIZ_PATH`, selector en el panel
-- [ ] Backup documentado (`cp data/tenants/default.db backup/`)
+- [ ] Evaluar donaciones voluntarias para cubrir infraestructura
 
-## Fase 2 — Multi-tenant
+## Multi-tenant (futuro)
 
 Ver `docs/02-arquitectura/modelo-tenant.md` para la estrategia completa.
 
 - [ ] OAuth para docentes (recomendado: `goth`)
-- [ ] Un archivo SQLite por tenant (`data/tenants/<tenant_id>.db`)
+- [ ] ADR de aislamiento en PostgreSQL antes de compartir instancias
 - [ ] Selector de quiz filtrado por tenant
 - [ ] Panel de reportes filtrado por tenant
 - [ ] Migración de datos existentes (`default` → tenant real)

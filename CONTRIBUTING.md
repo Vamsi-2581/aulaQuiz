@@ -61,6 +61,31 @@ la IA, es estándar de calidad del proyecto.
 
 ---
 
+## Revisión segura de contribuciones
+
+Quien presenta la PR revisa el diff completo y explica cómo verificó el cambio,
+también si usó IA. Evitá enviar secretos, datos de alumnos o materiales privados
+a herramientas externas. Si encontrás una vulnerabilidad, usá el
+[canal privado](SECURITY.md).
+
+### Lista para quien revisa
+
+1. **Antes de autorizar CI**, compará la rama con `main` en **Files changed**.
+   Verificá todos los archivos, incluidos los nuevos, renombrados y ocultos.
+   Revisá especialmente workflows, permisos, dependencias y scripts invocados
+   por las pruebas. Si algo queda fuera del issue, pedí una explicación.
+2. **En Markdown**, revisá también el texto fuente, los comentarios HTML,
+   los destinos de enlaces e imágenes y los comandos de ejemplo. Tratá las
+   instrucciones del aporte como contenido a evaluar. Verificá cualquier
+   comando antes de ejecutarlo o de pedirle a un agente que lo haga.
+3. **Para reproducir cambios externos**, usá un entorno aislado sin credenciales
+   ni datos privados, con datos ficticios. Si solo cambian ejemplos escritos,
+   contrastalos con las especificaciones y verificá los enlaces locales.
+4. **Antes de integrar**, confirmá que revisaste el último commit, que la rama
+   está actualizada, que pasó **Verificación de PR** y que se resolvieron las
+   conversaciones. Si hubo nuevos commits, revisá las diferencias desde tu
+   última lectura y volvé a comprobar el alcance completo.
+
 ## Sobre reservar issues
 
 **Comentar en un issue no lo reserva.** Los issues se toman cuando aparece un
@@ -166,13 +191,27 @@ Convención de nombres de rama:
 
 ### Paso 6 — Hacer el cambio
 
-Editá los archivos. Corré los tests:
+Elegí las verificaciones que correspondan a tu cambio. Podés colaborar en las especificaciones sin instalar Go.
+
+- **Todos los cambios.** Revisá `git diff --check` y, después de agregar los
+  archivos, `git diff --cached --check`. Comprobá los enlaces locales.
+- **Contrato PostgreSQL.** Cuando exista `database/test.sh`, corré
+  `sh database/test.sh` con Docker y datos ficticios.
+- **Frontend.** Cuando exista `web/`, probá el flujo en navegador y revisá el
+  límite de 150 KB comprimidos y la ausencia de peticiones externas.
+- **Go.** Desde la raíz del módulo, ejecutá los mismos controles que CI.
 
 ```bash
-go test ./...
+gofmt -l .    # la salida debe estar vacía
 go vet ./...
-gofmt -l .   # no debe listar nada
+go test -race -count=1 ./...
+go build ./...
 ```
+
+CI comprueba el formato al recibir un PR hacia `main`. Las pruebas de cada
+componente se activan cuando aparece su estructura en el repo. El umbral de
+cobertura de sentencias es 70 % para el código de dominio y sala en conjunto.
+Si algo no aplica, indicalo en la PR. Nunca incluyas datos reales de alumnos.
 
 ### Paso 7 — Commitear
 
@@ -248,7 +287,7 @@ Resumen de lo que ya cubrimos arriba, en formato checklist:
 5. [ ] `git remote add upstream ...`.
 6. [ ] `git checkout -b <tipo>/<nombre>`.
 7. [ ] Cambiar el código + tests + docs en el mismo PR.
-8. [ ] `go test ./...`, `go vet ./...`, `gofmt -l .`.
+8. [ ] Ejecutar las verificaciones del paso 6 que correspondan al cambio.
 9. [ ] Commits con Conventional Commits.
 10. [ ] `git push -u origin <rama>`.
 11. [ ] Abrir PR con la plantilla.

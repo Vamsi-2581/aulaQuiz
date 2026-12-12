@@ -1,39 +1,21 @@
-## Qué cambia
+## Qué cambia y por qué
 
-<!-- Describí en 1–3 oraciones qué hace este PR. -->
+<!-- Describí el resultado y enlazá el issue. Usá Closes #123 solo si lo resuelve por completo. -->
 
-## Por qué
+## Cómo lo verifiqué
 
-<!-- Linkeá el issue: Closes #123 -->
+<!-- Indicá comandos, resultados y pasos para reproducir. Si algo no aplica, explicá por qué.
+Usá datos ficticios y omití datos de alumnos, credenciales y enlaces privados. -->
 
-Closes #
+## Antes de pedir revisión
 
-## Tipo de cambio
+- [ ] Revisé `AGENTS.md` y el alcance del issue.
+- [ ] Incluí las pruebas, documentación, Gherkin y ADR que corresponden al cambio.
+- [ ] Si cambió WebSocket, actualicé el protocolo y las pruebas de integración.
+- [ ] Ejecuté las verificaciones aplicables de `CONTRIBUTING.md`.
+- [ ] Revisé el diff completo, incluido el Markdown y los cambios asistidos por IA, y puedo explicar cada cambio.
+- [ ] Verifiqué que los ejemplos, enlaces y archivos nuevos respetan el alcance y la privacidad.
 
-- [ ] Feature nueva
-- [ ] Bug fix
-- [ ] Refactor (sin cambio de comportamiento)
-- [ ] Documentación
-- [ ] Tests
-- [ ] CI / tooling
+## Pendientes o puntos para revisar
 
-## Checklist
-
-- [ ] Leí `AGENTS.md` y mi cambio no viola ninguna restricción dura.
-- [ ] Mi cambio está dentro del alcance de `docs/01-requerimientos/alcance.md`.
-- [ ] Agregué/actualicé tests para el comportamiento nuevo.
-- [ ] Agregué/actualicé la feature Gherkin correspondiente.
-- [ ] Si toqué el protocolo WebSocket, actualicé `docs/02-arquitectura/protocolo-websocket.md`.
-- [ ] Si tomé una decisión arquitectónica, agregué un ADR.
-- [ ] `go test ./...` pasa localmente.
-- [ ] `go vet ./...` pasa localmente.
-- [ ] `gofmt -l .` no lista archivos.
-- [ ] No agregué dependencias fuera de `coder/websocket` + stdlib.
-- [ ] No agregué frameworks, build step, ni CDNs al frontend.
-- [ ] No hay `TODO`/`FIXME` sin issue asociado.
-- [ ] No hay scope creep (cambios fuera del issue que estoy resolviendo).
-
-## Notas para el revisor
-
-<!-- Opcional: cosas que querés que el revisor mire con más atención,
-     decisiones que tomaste, alternativas que descartaste. -->
+<!-- Mencioná riesgos, limitaciones y decisiones que merezcan atención. -->

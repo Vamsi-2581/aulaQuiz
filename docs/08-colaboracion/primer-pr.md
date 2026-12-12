@@ -65,12 +65,12 @@ rotalo inmediatamente (aunque sea un token de prueba).
 
 "No sé qué rama base elegir al abrir el PR"
 
-main del repo original (<owner>:main). GitHub lo elige por defecto si
+main del repo original (`dperalta86:main`). GitHub lo elige por defecto si
 forkeaste bien.
 "El CI falla y no entiendo por qué"
 
 Mirá el log del job que falló (click en "Details"). Los más comunes:
-- `gofmt`: olvidaste correr `gofmt -w .`
+- `gofmt`: olvidaste correr `gofmt -w archivo.go`
 - `go vet`: hay un warning. Leelo, suele ser claro.
 - `go test`: un test rompió. Corré `go test ./...` local y mirá qué falla.
 - `frontend-budget`: agregaste algo pesado. Revisá qué archivo creció.

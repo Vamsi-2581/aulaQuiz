@@ -2,13 +2,11 @@
 
 ## Alcance
 
-`aulaquiz` es un proyecto docente sin fines comerciales. **No maneja datos
-sensibles persistentes**: no hay cuentas, no hay historial, no hay base de
-datos. El estado de una partida vive en memoria del servidor y se descarta al
-cerrar la sala. El registro es efímero (nickname + email institucional opcional).
+La partida vive en memoria y el registro del alumno es efímero. Los reportes
+solo deben conservar estadísticas agregadas. Cualquier exposición de datos
+individuales, tokens o reportes de otra instancia merece una revisión privada.
 
-Aun así, nos importan los problemas de seguridad. Las superficies de ataque
-relevantes son:
+Las superficies de ataque incluyen los siguientes casos.
 
 - Inyección en el cliente (XSS) vía nickname o textos de pregunta.
 - Denegación de servicio (saturación de WebSockets, mensajes gigantes).
@@ -19,7 +17,8 @@ relevantes son:
 
 **No abras un issue público para reportar una vulnerabilidad.**
 
-Escribí a `<email-del-maintainer>` con:
+Abrí un [reporte privado de seguridad](https://github.com/dperalta86/aulaQuiz/security/advisories/new).
+Usá datos ficticios y excluí credenciales, tokens y datos de alumnos. Incluí lo siguiente.
 
 - Descripción del problema.
 - Pasos para reproducirlo.

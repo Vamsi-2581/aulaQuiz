@@ -1,6 +1,6 @@
 # ADR-0012 — Persistencia de estadísticas en SQLite desde Fase 1
 
-- **Estado:** propuesto (a confirmar al cerrar el piloto)
+- **Estado:** supersedido por [ADR-0014](ADR-0014-postgresql-chameleondb.md) el 2026-12-12
 - **Fecha:** 2026-11-01
 - **Relacionado:** ADR-0004 (estado en memoria), ADR-0005 (registro efímero)
 
@@ -130,13 +130,7 @@ CREATE TABLE question_stats (
   latencia y red; la persistencia es un borde. Meterla antes retrasa el piloto
   sin beneficio.
 
-## Criterio de aceptación
+## Cierre de la propuesta
 
-Este ADR pasa a `aceptado` cuando:
-1. El piloto se haya hecho con éxito (140 alumnos, latencia aceptable).
-2. Al menos un docente haya usado el reporte de estadísticas post-partida.
-3. Se haya validado que la escritura al cerrar sala no agrega latencia
-   perceptible al cliente.
-
-Mientras tanto, queda `propuesto`. La Fase 1 puede implementar el esquema y
-las migraciones, pero el cierre de sala escribe best-effort y no bloquea.
+El proyecto descartó esta alternativa antes del piloto. Los criterios de
+lanzamiento vigentes se encuentran en [ADR-0014](ADR-0014-postgresql-chameleondb.md).

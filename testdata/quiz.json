@@ -1,0 +1,19 @@
+{
+  "id": "utn-so-2026",
+  "title": "Introducción a Sistemas Operativos",
+  "version": 1,
+  "questions": [
+    {
+      "id": "q1",
+      "text": "¿Qué comando de Linux lista los archivos de un directorio?",
+      "options": [
+        { "id": "a", "text": "`ls`" },
+        { "id": "b", "text": "`cd`" },
+        { "id": "c", "text": "`rm`" },
+        { "id": "d", "text": "`mv`" }
+      ],
+      "correctId": "a",
+      "durationMs": 20000
+    }
+  ]
+}

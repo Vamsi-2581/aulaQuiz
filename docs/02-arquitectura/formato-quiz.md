@@ -40,6 +40,7 @@ Fallos **bloqueantes** (el servidor no arranca):
 - `id` de opción duplicado dentro de una pregunta.
 - `correctId` que no existe en `options`.
 - `durationMs` ≤ 0 o > 120 000 (2 minutos).
+- Más de 1.000 nodos o más de 4 KB de fuente por campo Markdown (ADR-0010).
 - Error de sintaxis Markdown en `text` o en cualquier `options[].text`
   (ver ADR-0010).
 
@@ -47,7 +48,7 @@ Advertencias (log, pero arranca):
 
 - Pregunta con más de 2 000 caracteres.
 - Quiz con más de 50 preguntas.
-- Constructos HTML crudos en el Markdown (se escapan igual).
+- HTML crudo. Se conserva como texto literal sin interpretarlo como etiquetas.
 
 ## Markdown
 
@@ -59,7 +60,7 @@ Advertencias (log, pero arranca):
 - `[texto](https://...)`
 - Saltos de línea con `\n`
 
-No se soportan listas, imágenes, encabezados, tablas, HTML crudo ni anidamiento.
+No se soportan listas, imágenes, encabezados, tablas ni anidamiento.
 Si un quiz los usa, el parser devuelve error con el `id` de la pregunta y el
 campo afectado.
 

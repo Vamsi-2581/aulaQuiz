@@ -1,42 +1,33 @@
 # Flujo del docente
 
-## Pre-clase
+## Antes de clase
 
-1. Levanta el servidor (o accede al desplegado).
-2. Abre `/teacher`, hace click en "Crear sala".
-3. Obtiene código (ej. `AB12`) y token (se guarda en `localStorage` del panel).
-4. Comparte el código por el chat de Zoom y comparte pantalla del panel.
+1. Abrí `/teacher` e ingresá la credencial de la instancia antes de compartir pantalla.
+2. Al pulsar **Crear sala**, el panel envía `teacher.create`. Recibe el código,
+   el estado inicial y un `teacherToken` de reconexión que guarda en `localStorage`.
+3. Compartí únicamente el código de cuatro caracteres (por ejemplo, `AB23`)
+   por el chat de Zoom. El panel muestra el contador de alumnos.
 
 ## Durante la partida
 
-1. Espera en el lobby a que se conecten los alumnos (ve el contador en vivo).
-2. Cuando hay suficientes, hace click en "Iniciar".
-3. Para cada pregunta:
-   - El panel muestra la pregunta, las opciones y la barra de tiempo.
-   - Al cerrar la ventana, el panel muestra el conteo por opción y la correcta.
-   - El docente comenta en voz alta (Zoom) y hace click en "Siguiente".
-4. Al terminar la última pregunta, el panel muestra el podio.
+| Estado | Acción | Qué ve la clase |
+|---|---|---|
+| Lobby | **Iniciar** | Primera pregunta y tiempo restante |
+| Pregunta abierta | **Cerrar pregunta** o esperar a que se agote el tiempo | Opción correcta, conteos y ranking |
+| Resultados | Comentar por Zoom | Los resultados permanecen visibles |
+| Resultados | **Siguiente** | Próxima pregunta o podio si era la última |
+| Podio | **Cerrar sala** | Fin de la sesión |
 
-## Post-clase
+El panel habilita **Siguiente** al recibir resultados. Si se corta la conexión,
+el reloj del servidor sigue corriendo. El panel puede recuperar la sala con
+`teacher.reconnect` mientras exista, incluso pasados 60 s. Reconstruye los
+controles desde `room.snapshot`. Una conexión reemplazada deja de reintentar.
 
-1. Hace click en "Cerrar sala".
-2. Los datos se descartan. No hay historial.
+## Después de clase
 
-## Estados del panel
+Al cerrar, la sala se libera sin esperar a PostgreSQL. Se descartan los datos
+individuales y los tokens de sala. El docente autenticado con la credencial de
+instancia consulta el reporte agregado o recibe un aviso si falló el guardado.
 
-    [lobby] --Iniciar--> [question_open] --tiempo agotado--> [question_closed]
-                                                                    |
-                                                          Siguiente |
-                                                                    v
-                                                          [question_open] (siguiente)
-                                                                    |
-                                                          (última)  v
-                                                               [finished] --Cerrar--> [closed]
-
-## Consideraciones
-
-- El panel del docente es también vanilla, pero puede permitirse algo más de
-  peso que el del alumno (el docente no compite con Zoom en la misma máquina
-  *si* comparte pantalla desde un equipo dedicado; en la práctica sí compite,
-  así que se mantiene liviano).
-- El docente necesita ver el ranking para narrar la clase.
+El panel usa HTML, CSS y JavaScript nativos. Al compartir pantalla, mantener
+visible el ranking agregado y ocultar las credenciales.
