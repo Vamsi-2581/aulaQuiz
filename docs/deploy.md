@@ -1,6 +1,19 @@
 # Guía de despliegue
 
-> **Nota de alcance (v1):** AulaQuiz se despliega como un único binario Go en una instancia Linux detrás de un proxy inverso HTTPS, sin Redis ni base de datos externa (ver [RNF-07](./01-requerimientos/requerimientos-no-funcionales.md) y [`AGENTS.md`](../AGENTS.md) §2 y §9). Los logs se emiten en texto plano a `stdout` y quedan capturados por `journald`. El código Go y el binario aún no se encuentran en `main`, por lo que las rutas y comandos de ejemplo corresponden a la arquitectura definida en los ADRs.
+> **Estado de la guía y referencias:** Esta guía traduce las decisiones de la [especificación de despliegue](./02-arquitectura/despliegue.md) y del [ADR-0014 (PostgreSQL y ChameleonDB)](./03-adr/ADR-0014-postgresql-chameleondb.md).
+>
+> **Distinción entre instrucciones planificadas y probadas:**
+> - **Planificado (sin validar contra el binario y migraciones finales):** todos los comandos, variables de entorno, unidad `systemd`, configuración de Nginx, esquema de roles/migraciones en PostgreSQL y procedimientos de respaldo descritos aquí corresponden al diseño objetivo y **aún no fueron validados** contra el binario Go final ni contra las migraciones versionadas definitivas (pendiente de los issues **#5** y **#32**).
+> - **Probado en entorno real:** ninguno todavía; la validación operativa completa forma parte de la lista previa al piloto (ver sección [Validación pendiente antes del piloto](#6-validación-pendiente-antes-del-piloto)).
+
+## Modalidades de despliegue
+
+AulaQuiz contempla dos modalidades de operación:
+
+1. **Modalidad alojada (opción principal para el piloto):** operada por el equipo del proyecto o la institución sobre un VPS Linux o plataforma gestionada (por ejemplo, Railway), con un costo de referencia objetivo de **USD 5/mes**. El docente solo necesita un navegador, la URL de la instancia y su `TEACHER_TOKEN`, sin administrar servidores ni bases de datos.
+2. **Instalación propia (on-premise):** operada por un docente técnico o por el área de sistemas de la institución en infraestructura propia (servidor Linux + PostgreSQL), siguiendo los pasos de esta guía.
+
+---
 
 ## 1. Compilar y copiar el binario
 
@@ -27,21 +40,33 @@ sudo install -m 0755 dist/aulaquiz /opt/aulaquiz/bin/aulaquiz
 sudo install -m 0640 -g aulaquiz clase.json /etc/aulaquiz/quizzes/clase.json
 ```
 
+---
+
 ## 2. Variables de entorno y unidad `systemd`
 
-Generá el token estático del docente para v1:
+Generá el token estático del docente para la instancia:
 
 ```bash
 openssl rand -hex 32
 ```
 
-Creá `/etc/aulaquiz/aulaquiz.env` con permisos `0640` (`root:aulaquiz`):
+Creá `/etc/aulaquiz/aulaquiz.env` con permisos `0640` (`root:aulaquiz`) usando valores de marcador seguros (sin credenciales reales):
 
 ```ini
 PORT=8080
 QUIZ_PATH=/etc/aulaquiz/quizzes/clase.json
+ALLOWED_ORIGIN=https://quiz.example.com
 TEACHER_TOKEN=reemplazar_con_token_generado
+DATABASE_URL=postgres://aulaquiz_app:reemplazar_con_clave_app@db.ejemplo.edu:5432/aulaquiz?sslmode=require
 ```
+
+Descripción de las 5 variables de entorno:
+
+- `PORT`: puerto HTTP/WebSocket en el que escucha el binario Go (valor por defecto: `8080`).
+- `QUIZ_PATH`: ruta al archivo JSON del cuestionario cargado al iniciar la instancia.
+- `ALLOWED_ORIGIN`: origen exacto permitido para conexiones WebSocket (esquema + dominio + puerto si aplica, por ejemplo `https://quiz.example.com`).
+- `TEACHER_TOKEN`: secreto de la instancia para autenticar al docente; **nunca debe compartirse entre docentes** ni reutilizarse entre instancias distintas.
+- `DATABASE_URL`: cadena de conexión PostgreSQL para el **rol de aplicación sin permisos DDL**. Para bases de datos remotas (o en plataformas gestionadas), exigir siempre TLS (`sslmode=require` o superior).
 
 ```bash
 sudo chmod 0640 /etc/aulaquiz/aulaquiz.env
@@ -85,9 +110,20 @@ sudo systemctl enable --now aulaquiz
 journalctl -u aulaquiz -f
 ```
 
-## 3. Proxy inverso (Nginx) y timeouts de WebSocket
+---
 
-La terminación TLS se resuelve en el proxy inverso, que reenvía el tráfico HTTP y WebSocket hacia `127.0.0.1:8080`. Según el [ADR-0002](./03-adr/ADR-0002-transporte-websocket.md), el servidor mantiene las conexiones con `ping/pong` cada 20 s, por lo que los timeouts de lectura y escritura del proxy deben ser superiores (por ejemplo, `75s`) para evitar cortes prematuros:
+## 3. Réplica única, proxy inverso HTTPS/WSS y logs sin datos sensibles
+
+### Réplica única y aislamiento de pilotos
+
+AulaQuiz debe ejecutarse como **una única réplica** por instancia: el estado de las salas en vivo reside exclusivamente en memoria (según ADR-0004), por lo que no se debe escalar horizontalmente detrás de un balanceador ni reiniciar el proceso durante una clase.
+
+- Cualquier reinicio o actualización termina las partidas activas en curso; programá mantenimientos y reinicios **fuera del horario de clase**.
+- Cada piloto o docente independiente debe contar con su **propia instancia, base de datos PostgreSQL y secretos** (`TEACHER_TOKEN` y credenciales de `DATABASE_URL` separados).
+
+### Proxy inverso (Nginx) y timeouts de WebSocket
+
+La terminación TLS (HTTPS/WSS) se resuelve en el proxy inverso, que reenvía el tráfico HTTP y WebSocket hacia `127.0.0.1:8080`. Según el [ADR-0002](./03-adr/ADR-0002-transporte-websocket.md), el servidor mantiene las conexiones con `ping/pong` cada 20 s, por lo que los timeouts de lectura y escritura del proxy deben ser superiores (por ejemplo, `75s`) para evitar cortes prematuros:
 
 ```nginx
 server {
@@ -113,35 +149,81 @@ server {
 }
 ```
 
-## 4. Backup de `data/` (cuando aplique ADR-0012)
+### Revisión de logs y privacidad
 
-El estado de las salas en vivo reside exclusivamente en memoria: reiniciar el servicio termina cualquier partida activa.
+Antes de habilitar el piloto, revisá la configuración de logs en las **tres capas** (aplicación Go / `journald`, proxy inverso Nginx y proveedor de hosting o plataforma gestionada) para garantizar que:
 
-Cuando se habilite la persistencia de estadísticas agregadas en SQLite ([ADR-0012](./03-adr/ADR-0012-persistencia-estadisticas-sqlite.md), modo WAL y sin datos personales de alumnos), la base de la Fase 1 (`tenant_id = "default"`) se ubicará en `/var/lib/aulaquiz/data/tenants/default.db`.
+- No se persistan datos personales de estudiantes ni identificadores de alumnos.
+- No se registren direcciones IP de clientes en logs persistentes (en Nginx, ajustá o desactivá `access_log` / formato de log acorde a la política de privacidad).
+- Nunca se impriman secretos (`TEACHER_TOKEN`, `DATABASE_URL`) en `stdout`, `stderr`, cabeceras ni trazas de error.
 
-Para hacer un respaldo consistente en caliente (capturando también el WAL) o en frío:
+---
+
+## 4. PostgreSQL por instancia, roles, migraciones y respaldos
+
+### Base de datos dedicada y separación de roles
+
+De acuerdo con el [ADR-0014](./03-adr/ADR-0014-postgresql-chameleondb.md):
+
+- Provisioná una **base de datos PostgreSQL dedicada por cada instancia** de AulaQuiz, de modo que los tenants por defecto (`default`) nunca mezclen reportes entre pilotos o docentes.
+- Usá **dos roles separados**:
+  1. **Rol de migraciones (solo operador):** utilizado exclusivamente por el operador para aplicar las migraciones SQL versionadas y revisadas (generadas desde el flujo de desarrollo con ChameleonDB) y para crear el tenant inicial por defecto.
+  2. **Rol de aplicación (sin permisos DDL):** utilizado por el binario Go mediante `DATABASE_URL`, con permisos mínimos de lectura/escritura sobre los datos necesarios (`SELECT`, `INSERT`, `UPDATE`, sin `CREATE`/`ALTER`/`DROP`).
+- **El binario Go no ejecuta migraciones automáticas al iniciar.** El operador debe aplicar las migraciones antes de arrancar o actualizar la aplicación.
+
+### Respaldos con `pg_dump` / `pg_restore` y prueba de restauración
+
+Realizá respaldos periódicos de la base de datos PostgreSQL en formato custom (`-Fc`) y de los archivos JSON de cuestionarios en `/etc/aulaquiz/quizzes/`:
 
 ```bash
-# Backup online recomendado (sin detener el servicio)
-sudo sqlite3 /var/lib/aulaquiz/data/tenants/default.db \
-  ".backup '/var/backups/aulaquiz/default-$(date +%F).db'"
+# Respaldo lógico consistente de la base PostgreSQL (sin detener la aplicación)
+pg_dump -Fc --no-owner --no-acl -h db.ejemplo.edu -U aulaquiz_migrator -d aulaquiz \
+  -f "/var/backups/aulaquiz/aulaquiz-$(date +%F).dump"
 
-# Verificar integridad del respaldo
-sqlite3 "/var/backups/aulaquiz/default-$(date +%F).db" "PRAGMA integrity_check;"
+# Respaldo de cuestionarios
+sudo tar -czf "/var/backups/aulaquiz/quizzes-$(date +%F).tar.gz" -C /etc/aulaquiz quizzes
 ```
 
-Si preferís copiar el archivo con `cp`, primero detené el servicio (`sudo systemctl stop aulaquiz`) para evitar inconsistencias con el WAL. Además, respaldá periódicamente los archivos JSON de `/etc/aulaquiz/quizzes/`.
+**Prueba obligatoria de restauración previa al piloto:** antes de iniciar clases reales, verificá el respaldo restaurándolo en una **base de datos separada** (nunca sobre la base productiva) y comprobando que las tablas y registros se recuperan correctamente:
+
+```bash
+# Crear base temporal para validar el respaldo
+createdb -h db.ejemplo.edu -U aulaquiz_migrator aulaquiz_restore_test
+
+# Restaurar en la base separada
+pg_restore --no-owner --no-acl -h db.ejemplo.edu -U aulaquiz_migrator \
+  -d aulaquiz_restore_test "/var/backups/aulaquiz/aulaquiz-$(date +%F).dump"
+```
+
+### Comportamiento ante fallas de PostgreSQL durante una clase
+
+- **Disponibilidad de la partida en vivo:** si PostgreSQL está caído al iniciar el servicio o falla a mitad de la clase, **la partida continúa funcionando en memoria** sin interrumpir a docentes ni estudiantes.
+- **Cierre de sala y persistencia asíncrona:** al cerrar la sala, esta se libera inmediatamente en memoria y el guardado de estadísticas agregadas se ejecuta de forma asíncrona con **timeout acotado**, dentro de una **única transacción** y con un **ID de partida idempotente**.
+- **Manejo de error en el guardado:** si la persistencia en PostgreSQL falla, la transacción hace `rollback`, se **notifica al docente en la interfaz de usuario (UI)** y se descarta la copia en memoria, **sin almacenar en ningún momento identificadores de estudiantes**.
+
+---
 
 ## 5. Rotación de `TEACHER_TOKEN`
 
-En v1, `TEACHER_TOKEN` se lee desde la variable de entorno al iniciar el proceso, por lo que rotarlo **requiere reiniciar** el servicio (`systemctl restart aulaquiz`).
+`TEACHER_TOKEN` se lee desde la variable de entorno al iniciar el proceso, por lo que rotarlo **requiere reiniciar** el servicio (`systemctl restart aulaquiz`).
 
 1. Generá un nuevo token:
    ```bash
    openssl rand -hex 32
    ```
 2. Actualizá el valor de `TEACHER_TOKEN` en `/etc/aulaquiz/aulaquiz.env`.
-3. Reiniciá el servicio fuera del horario de clase para no interrumpir salas activas en memoria:
+3. Reiniciá el servicio **fuera del horario de clase** para no interrumpir salas activas en memoria:
    ```bash
    sudo systemctl restart aulaquiz
    ```
+
+---
+
+## 6. Validación pendiente antes del piloto
+
+Los siguientes puntos permanecen **pendientes de validación** y deben completarse antes de habilitar el piloto:
+
+- **Issue #5 (`[0.3]`):** estructura base del binario Go y del servidor HTTP/WebSocket (validación de variables de entorno `PORT`, `QUIZ_PATH`, `ALLOWED_ORIGIN`, `TEACHER_TOKEN`, `DATABASE_URL` y compilación reproducible).
+- **Issue #32 (`[4.1]`):** definición del ADR del driver Go para PostgreSQL y aplicación de las migraciones SQL versionadas y revisadas (incluyendo creación del tenant por defecto y verificación de permisos del rol de aplicación sin DDL).
+- **Prueba de carga:** validar el comportamiento con **200 estudiantes + 1 docente** concurrentes verificando latencia **p95 < 200 ms**.
+- **Simulación de caída de base de datos (DB-down):** comprobar en entorno de pruebas el inicio sin PostgreSQL, la caída durante una partida activa, la liberación inmediata al cerrar la sala, la notificación al docente en la UI ante fallo de guardado y el descarte sin pérdida de privacidad.
