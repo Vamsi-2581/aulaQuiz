@@ -49,8 +49,35 @@ Toda la documentación vive en [`docs/`](./docs). Empezá por:
 
 ## Estado
 
-El MVP está en diseño. Todavía no hay un servidor Go ni un cliente para ejecutar.
-Podés revisar las especificaciones o [probar el contrato SQL](database/README.md).
+Ya se puede ejecutar el servidor HTTP y probar el transporte WebSocket.
+Las salas, el ingreso y las preguntas en vivo siguen en desarrollo.
+El [contrato SQL](database/README.md) se prueba por separado.
+
+### Probar el servidor localmente
+
+Necesitás Go 1.26 o posterior. Desde la raíz del repositorio, en Bash con
+OpenSSL, generá un token efímero para esta ejecución y usá el quiz de ejemplo.
+
+```bash
+go build -o aulaquiz ./cmd/aulaquiz
+QUIZ_PATH=testdata/quiz.json TEACHER_TOKEN="$(openssl rand -hex 32)" ./aulaquiz
+```
+
+Abrí [la página de desarrollo](http://localhost:8080/) y seguí el enlace
+**Comprobar estado**. También podés ejecutar `curl -fsS http://localhost:8080/healthz`
+en otra terminal. Esperá `ok`. Detené el proceso con Ctrl+C.
+
+- `PORT` acepta 1 a 65535 y usa 8080 por defecto. Escucha en todas las interfaces.
+  Usá una red de desarrollo de confianza.
+- `QUIZ_PATH` debe apuntar a un archivo legible con JSON válido. La validación
+  del [formato de quiz](docs/02-arquitectura/formato-quiz.md) se sigue en
+  [#28](https://github.com/dperalta86/aulaQuiz/issues/28).
+- `TEACHER_TOKEN` es obligatorio. Guardalo fuera del repo. La autenticación
+  se integrará al crear salas.
+- `ALLOWED_ORIGIN` permite exigir el origen exacto de WebSocket, por ejemplo
+  `http://localhost:8080`, sin barra final. Mantené el mismo host.
+- El arranque funciona sin PostgreSQL ni herramientas de migración. El binario
+  incluye los archivos públicos de `web/`. Recompilá después de editarlos.
 
 ## Cómo colaborar
 
