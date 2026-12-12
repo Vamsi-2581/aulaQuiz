@@ -14,6 +14,15 @@ Después, el servidor determina la sala y la identidad por la conexión.
 Ningún mensaje puede cambiar de sala, indicar el tenant o actuar por otro
 alumno. Para volver a ingresar se abre una conexión nueva.
 
+## Estado del transporte en el servidor base
+
+Por ahora `/ws` acepta el handshake del mismo host y procesa las tramas de
+control. Si se define `ALLOWED_ORIGIN`, también exige ese valor exacto de
+`Origin`. Los mensajes de juego de las secciones siguientes quedan para la
+implementación de salas. En esta etapa enviar datos cierra la conexión con
+1008. Al recibir SIGINT o SIGTERM el servidor envía el cierre 1001 y espera
+hasta cinco segundos en total para terminar HTTP y WebSocket.
+
 ## Cliente → servidor
 
 | Mensaje | Campos de `payload` | Resultado |
