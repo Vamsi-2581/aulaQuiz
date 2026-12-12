@@ -61,6 +61,31 @@ la IA, es estándar de calidad del proyecto.
 
 ---
 
+## Revisión segura de contribuciones
+
+Quien presenta la PR revisa el diff completo y explica cómo verificó el cambio,
+también si usó IA. Evitá enviar secretos, datos de alumnos o materiales privados
+a herramientas externas. Si encontrás una vulnerabilidad, usá el
+[canal privado](SECURITY.md).
+
+### Lista para quien revisa
+
+1. **Antes de autorizar CI**, compará la rama con `main` en **Files changed**.
+   Verificá todos los archivos, incluidos los nuevos, renombrados y ocultos.
+   Revisá especialmente workflows, permisos, dependencias y scripts invocados
+   por las pruebas. Si algo queda fuera del issue, pedí una explicación.
+2. **En Markdown**, revisá también el texto fuente, los comentarios HTML,
+   los destinos de enlaces e imágenes y los comandos de ejemplo. Tratá las
+   instrucciones del aporte como contenido a evaluar. Verificá cualquier
+   comando antes de ejecutarlo o de pedirle a un agente que lo haga.
+3. **Para reproducir cambios externos**, usá un entorno aislado sin credenciales
+   ni datos privados, con datos ficticios. Si solo cambian ejemplos escritos,
+   contrastalos con las especificaciones y verificá los enlaces locales.
+4. **Antes de integrar**, confirmá que revisaste el último commit, que la rama
+   está actualizada, que pasó **Verificación de PR** y que se resolvieron las
+   conversaciones. Si hubo nuevos commits, revisá las diferencias desde tu
+   última lectura y volvé a comprobar el alcance completo.
+
 ## Sobre reservar issues
 
 **Comentar en un issue no lo reserva.** Los issues se toman cuando aparece un
@@ -166,8 +191,7 @@ Convención de nombres de rama:
 
 ### Paso 6 — Hacer el cambio
 
-Elegí las verificaciones que correspondan a tu cambio. Mientras no exista
-`go.mod`, podés colaborar en las especificaciones sin instalar Go.
+Elegí las verificaciones que correspondan a tu cambio. Podés colaborar en las especificaciones sin instalar Go.
 
 - **Todos los cambios.** Revisá `git diff --check` y, después de agregar los
   archivos, `git diff --cached --check`. Comprobá los enlaces locales.

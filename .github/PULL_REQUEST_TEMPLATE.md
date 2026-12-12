@@ -13,7 +13,8 @@ Usá datos ficticios y omití datos de alumnos, credenciales y enlaces privados.
 - [ ] Incluí las pruebas, documentación, Gherkin y ADR que corresponden al cambio.
 - [ ] Si cambió WebSocket, actualicé el protocolo y las pruebas de integración.
 - [ ] Ejecuté las verificaciones aplicables de `CONTRIBUTING.md`.
-- [ ] Revisé los archivos incluidos y puedo explicar los cambios.
+- [ ] Revisé el diff completo, incluido el Markdown y los cambios asistidos por IA, y puedo explicar cada cambio.
+- [ ] Verifiqué que los ejemplos, enlaces y archivos nuevos respetan el alcance y la privacidad.
 
 ## Pendientes o puntos para revisar
 
