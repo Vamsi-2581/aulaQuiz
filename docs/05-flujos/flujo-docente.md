@@ -2,7 +2,7 @@
 
 ## Pre-clase
 
-1. Levanta el servidor (o accede al desplegado).
+1. Accede a la instancia alojada o a su instalación propia con el token docente.
 2. Abre `/teacher`, hace click en "Crear sala".
 3. Obtiene código (ej. `AB12`) y token (se guarda en `localStorage` del panel).
 4. Comparte el código por el chat de Zoom y comparte pantalla del panel.
@@ -20,7 +20,8 @@
 ## Post-clase
 
 1. Hace click en "Cerrar sala".
-2. Los datos se descartan. No hay historial.
+2. La sala se libera y se descartan los datos individuales.
+3. Consulta el reporte agregado o recibe un aviso si falló el guardado.
 
 ## Estados del panel
 

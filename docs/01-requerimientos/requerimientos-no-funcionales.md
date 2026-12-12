@@ -39,10 +39,11 @@ El envío de una respuesta y la recepción del ACK debe completarse en
 
 ## RNF-07 — Simplicidad operativa
 
-- Un único binario Go, sin dependencias externas en runtime (sin Redis,
-  sin DB, sin message broker).
-- Despliegue por copia del binario + variable de entorno de puerto.
-- Logs a stdout en formato texto plano.
+- Un proceso Go con assets embebidos por instancia. PostgreSQL se usa solo
+  al cerrar sala y consultar reportes (ADR-0014).
+- Tanto el servicio alojado como la instalación propia deben permitir iniciar,
+  jugar y cerrar con la base inaccesible. La CLI de ChameleonDB se usa fuera del servidor.
+- Ejecutar las migraciones antes del despliegue con credenciales separadas.
 
 ## RNF-08 — Mantenibilidad
 
@@ -54,8 +55,8 @@ El envío de una respuesta y la recepción del ACK debe completarse en
 
 - No se recolecta ningún dato personal más allá del nickname y (opcionalmente)
   el email institucional.
-- No se persiste ningún dato personal de alumno. Sólo agregados anónimos por 
-  partida (ADR-0012).
+- No se persiste ningún dato personal de alumno. Sólo agregados anónimos por
+  partida (ADR-0014).
 - No se envía telemetría a terceros.
 
 ## RNF-10 — Render de Markdown

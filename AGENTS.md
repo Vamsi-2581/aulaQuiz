@@ -18,7 +18,7 @@ en `docs/03-adr/`; si necesitás cambiar una, leé la sección "Cuándo crear un
 - **200 alumnos simultáneos** en una sola sala.
 - **Un servidor único**, sin escalado horizontal.
 - **Cliente ultraliviano**, porque Zoom ya consume 1–1.5 GB de RAM en la máquina del alumno.
-- **Sin anti-cheating, sin cuentas, sin persistencia**.
+- **Sin anti-cheating, sin cuentas, sin persistencia de datos de alumnos**.
 
 El objetivo explícito es **superar a Wayground en este escenario puntual**, no
 igualarlo en features. Toda contribución debe juzgarse contra ese objetivo.
@@ -36,15 +36,15 @@ antes de escribir código.
 | H1 | Backend en **Go** | ADR-0001 |
 | H2 | Transporte en tiempo real por **WebSocket** (`github.com/coder/websocket`) | ADR-0002 |
 | H3 | Frontend **sin frameworks ni build step**. HTML + CSS + JS vanilla | ADR-0003 |
-| H4 | **Sin Redis, sin DB, sin broker**. Estado en memoria del proceso | ADR-0004 |
+| H4 | Estado de partida en memoria, sin DB, Redis ni broker durante el juego | ADR-0004 |
 | H5 | Registro **efímero** (nickname obligatorio, email opcional, sin persistencia) | ADR-0005 |
 | H6 | Temporizador **autoritativo en el servidor** | ADR-0006 |
 | H7 | **Broadcast agregado**, nunca retransmisión individual de respuestas | ADR-0007 |
 | H8 | Animaciones **solo con CSS nativo** (`transform`/`opacity`) | ADR-0008 |
 | H9 | Avatares **derivados determinísticamente del nickname**, sin assets ni requests externos | ADR-0009 |
-| H10 | Persistencia de estadísticas en SQLite, **nunca en el hot path** | ADR-0012 |
-| H11 | `tenant_id` en el esquema desde Fase 1, valor `"default"` | ADR-0012 |
-| H12 | Ningún dato de alumno se persiste. Ni ID, ni nickname, ni email, ni IP | ADR-0005 + ADR-0012 |
+| H10 | Persistencia de estadísticas en PostgreSQL, **nunca en el hot path** | ADR-0014 |
+| H11 | `tenant_id` en el esquema desde Fase 1, valor `"default"` | ADR-0014 |
+| H12 | Ningún dato de alumno se persiste. Ni ID, ni nickname, ni email, ni IP | ADR-0005 + ADR-0014 |
 
 ---
 
@@ -68,9 +68,9 @@ Si te encontrás queriendo hacer alguna de estas cosas, **detenete y abrí un is
 ### Backend
 - ❌ Agregar dependencias fuera de la biblioteca estándar y `github.com/coder/websocket`.
 - ❌ Usar `unsafe` sin justificación explícita en un ADR.
-- ❌ Agregar Redis, Postgres, SQLite, MongoDB, NATS, Kafka, RabbitMQ, o cualquier almacenamiento/servicio externo.
-- ❌ Levantar múltiples procesos (microservicios, sidecars, workers separados).
-- ❌ Persistir datos a disco (archivos, logs rotados, ni siquiera temporales).
+- ❌ Agregar almacenamiento o servicios externos salvo PostgreSQL para estadísticas (ADR-0014).
+- ❌ Dividir la aplicación Go en múltiples procesos (microservicios, sidecars, workers separados).
+- ❌ Persistir datos de la aplicación fuera de PostgreSQL (archivos, logs rotados, ni siquiera temporales).
 - ❌ Agregar autenticación persistente, OAuth, JWT, sesiones en DB, ni gestión de usuarios.
 - ❌ Agregar telemetría, analytics, o envío de eventos a terceros.
 - ❌ Agregar `go.uber.org/zap`, `logrus`, `zerolog` u otro logger estructurado. Usar `log/slog` o `log` estándar.
@@ -78,10 +78,10 @@ Si te encontrás queriendo hacer alguna de estas cosas, **detenete y abrí un is
 - ❌ Agregar WebRTC, gRPC, GraphQL, SSE. El transporte es WebSocket, punto.
 - ❌ Implementar anti-cheating de cualquier tipo (detección de foco, bloqueo de copy/paste, verificación de identidad).
 - ❌ Construir queries SQL por concatenación de strings. Toda query usa
-  prepared statements de `database/sql` con placeholders `?`. Nunca
+  prepared statements de `database/sql` con parámetros `$1`, `$2`, etc. Nunca
   `fmt.Sprintf` para SQL.
-- ❌ Tocar SQLite desde el hot path del juego (respuestas, timer, ranking).
-  SQLite se toca solo en bordes: al cerrar sala y al generar reportes.
+- ❌ Tocar PostgreSQL desde el hot path del juego (respuestas, timer, ranking).
+  PostgreSQL se toca solo en bordes: al cerrar sala y al generar reportes.
 - ❌ Persistir `student_id`, `nickname`, `email`, `ip` o cualquier dato que
   identifique a un alumno. Solo agregados por pregunta.
 - ❌ Usar `tenant_id` provisto por el cliente. El `tenant_id` siempre viene
@@ -113,14 +113,16 @@ Si te encontrás queriendo hacer alguna de estas cosas, **detenete y abrí un is
 - ✅ **`gofmt`** aplicado. `go vet ./...` sin warnings. `go test ./...` verde antes de pushear.
 - ✅ **Respetar `prefers-reduced-motion`** en toda animación nueva.
 - ✅ **Accesibilidad mínima**: contraste suficiente, `aria-label` en botones sin texto, navegación por teclado en el cliente alumno.
-- ✅ **Toda escritura a SQLite** va en una transacción explícita.
-- ✅ **Toda lectura a SQLite** filtra por `tenant_id` del contexto. Nunca
+- ✅ **Toda escritura a PostgreSQL** va en una transacción explícita.
+- ✅ **Toda lectura de la aplicación en PostgreSQL** filtra por `tenant_id` del contexto. Nunca
   hay `SELECT` sin filtro de tenant.
 - ✅ **Todo acceso a datos** pasa por una interfaz de repositorio en
-  `internal/domain` (ej. `StatsRepository`). La implementación SQLite vive
-  en `internal/storage/sqlite`.
-- ✅ **Migraciones** son archivos embebidos con `//go:embed`, aplicados al
-  arrancar, idempotentes y versionados con `PRAGMA user_version`.
+  `internal/domain` (ej. `StatsRepository`). El adaptador PostgreSQL vive
+  en `internal/storage/postgres` detrás de `StatsRepository`. El driver requiere un ADR previo.
+- ✅ **Migraciones** en SQL versionado y revisado, aplicadas una vez por versión
+  en despliegue con un rol separado. La aplicación no migra al arrancar.
+  ChameleonDB se usa solo en desarrollo con datos sintéticos y sin credenciales
+  reales. Validar contra `database/schema.expected.sql` (ADR-0014 y ADR-0015).
 
 ---
 
@@ -205,7 +207,7 @@ Si una idea tuya cae en "fuera de alcance", **no la implementes en v1**. Anotala
 
 **Persistencia en v1:** estadísticas agregadas por partida (participantes,
 aciertos por pregunta, distribución, tiempo promedio). **Nunca** datos de
-alumnos. El hot path del juego **no** toca SQLite.
+alumnos. El hot path del juego **no** toca PostgreSQL.
 
 **Autenticación en v1:** token estático de docente por variable de entorno
 (`TEACHER_TOKEN`). OAuth para docentes queda para Fase 2 (ver `modelo-tenant.md`).
@@ -240,7 +242,7 @@ la referencia canónica sobre:
 - Qué es un tenant en aulaQuiz.
 - Por qué Fase 1 es single-tenant con `tenant_id = "default"`.
 - Cómo se migra a multi-tenant sin reescribir.
-- Dónde se hace el aislamiento (por archivo SQLite por tenant).
+- Dónde se hace el aislamiento (una base PostgreSQL exclusiva por instancia).
 - Qué se persiste y qué nunca se persiste.
 
 Reglas duras derivadas de ese documento:
@@ -251,5 +253,29 @@ Reglas duras derivadas de ese documento:
   enviando un `roomCode` distinto.
 - Los mensajes WebSocket nunca retransmiten datos de un alumno a otro, salvo
   el ranking agregado (ADR-0007).
-- Toda nueva tabla en SQLite incluye `tenant_id` desde el día uno, aunque
+- Toda nueva tabla en PostgreSQL incluye `tenant_id` desde el día uno, aunque
   en Fase 1 valga `"default"`.
+
+## 13. Independencia de proyectos y herramientas externas
+
+Seguí el [ADR-0015 y su tabla de actuación](docs/03-adr/ADR-0015-independencia-de-proyectos.md#cómo-actuar-ante-una-limitación)
+desde la primera evaluación. ChameleonDB se trata como una herramienta de
+terceros aunque comparta responsables con aulaQuiz.
+
+- Usá exclusivamente interfaces y documentación oficiales, versiones
+  publicadas explícitamente identificadas, notas de versión e issues públicos.
+- No inspecciones la implementación de la herramienta, ni siquiera pública.
+  No abras su checkout, leas documentación privada, modifiques su repositorio
+  ni uses compilaciones locales sin publicar. No delegues esas acciones.
+- Definí primero qué necesita aulaQuiz. No debilites requisitos de dominio,
+  integridad o privacidad para acomodar una limitación externa.
+- Reportá problemas de documentación, bugs y pedidos de funcionalidad por
+  issues públicos reproducibles, previa revisión de duplicados. Para información
+  privada, prepará un informe Markdown en
+  `.dev/integrations/<herramienta>/feedback/`. No incluyas secretos ni datos
+  de alumnos. Compartí solo por canales autorizados.
+- Si esperar bloquea el trabajo, avanzá con una alternativa local permitida.
+  Registrá versión, impacto, prueba y condición de retiro. Al publicarse una
+  versión nueva, verificá el caso y las regresiones antes de adoptarla y retirar
+  la alternativa. Conservá la prueba.
+- Esta política no modifica H1–H12 ni sustituye el proceso de ADR de la sección 6.
