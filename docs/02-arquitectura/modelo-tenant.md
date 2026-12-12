@@ -4,6 +4,9 @@ Documento de referencia. Si vas a tocar persistencia, autenticación o
 aislamiento de datos, leé esto primero. Si algo acá contradice al código,
 **gana este documento** (y hay que corregir el código).
 
+En este documento, Fase 1 y Fase 2 indican etapas de aislamiento (v1 y
+futuro multi-tenant). Son independientes de los hitos de desarrollo en GitHub.
+
 ## TL;DR
 
 - **Fase 1 es single-tenant con `tenant_id = "default"`.** Un docente, una
@@ -28,8 +31,7 @@ Un **tenant** es una unidad de aislamiento lógico. Agrupa:
 - Un conjunto de estadísticas de partidas.
 - (En Fase 2) Un docente o un grupo de docentes (cohorte, cátedra, facultad).
 
-En Fase 1 hay **un solo tenant**, con `tenant_id = "default"`. No hay concepto de
-“elegir tenant” en la UI ni en la API.
+En Fase 1 hay **un solo tenant**, con `tenant_id = "default"`. La UI y la API no permiten elegirlo.
 
 En Fase 2, cada docente autenticado por OAuth pertenece a uno o más tenants.
 El `tenant_id` se resuelve a partir de la identidad del docente y baja por
@@ -69,7 +71,7 @@ Ver [despliegue](despliegue.md).
   su conexión ya está atada a la sala en la que hizo join.
 - El servidor **nunca** retransmite respuestas individuales de un alumno a
   otro (ADR-0007). El único dato que cruza entre alumnos es el ranking
-  agregado (top 5 + posición propia).
+  agregado (top 5 o podio). Cada alumno recibe su posición y selección en privado.
 - El `sessionToken` se genera con `crypto/rand` (UUID v4 o equivalente), no
   es predecible y no se comparte.
 
@@ -87,9 +89,12 @@ por fila, con pruebas de lectura, escritura, restauración y migración.
 ### Fase 1 — Token estático
 
 - `TEACHER_TOKEN` por variable de entorno.
-- El docente lo ingresa en `/teacher` una vez, se guarda en `localStorage`.
-- El servidor valida en el handshake WebSocket del panel docente.
-- Simple, sin dependencias, suficiente para un piloto.
+- El docente lo ingresa en `/teacher`. El servidor valida `accessToken` al
+  recibir `teacher.create` por WSS, antes de conceder el rol. No ponerlo
+  en la URL ni incluirlo en respuestas o logs.
+- El panel guarda en `localStorage` el `teacherToken` devuelto por
+  `teacher.created`, válido solo para reconectar a esa sala. Tras el cierre,
+  el reporte requiere autenticación de instancia (RF-17).
 
 ### Fase 2 — OAuth
 

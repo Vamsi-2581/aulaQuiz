@@ -1,308 +1,241 @@
-# Componentes
+# Protocolo WebSocket de aulaQuiz v1
 
-## `cmd/aulaquiz/main.go`
-
-Punto de entrada. Lee configuración por env (`PORT`, `QUIZ_PATH`), arma el
-router, monta los assets embebidos y arranca `http.Server`.
-
-## `internal/hub`
-
-Registro de salas activas. API mínima:
-
-- `Create() *Room`
-- `Get(code string) (*Room, bool)`
-- `Delete(code string)`
-
-Protegido por `sync.RWMutex`. En v1 una sala por código; no hay límite de
-salas concurrentes en el código, pero la operación asume una activa.
-
-## `internal/room`
-
-Núcleo del estado de una partida. Campos principales:
-
-- `Code string`
-- `Teacher *Client`
-- `Students map[string]*Client` (por `studentId`)
-- `Phase` (`lobby` | `question_open` | `question_closed` | `finished`)
-- `CurrentQuestion *Question`
-- `Answers map[string]Answer` (por `studentId`, de la pregunta actual)
-- `Scores map[string]int`
-- `broadcast chan []byte`
-- `mu sync.RWMutex`
-
-Responsabilidades: aceptar joins, iniciar partida, abrir/cerrar preguntas,
-registrar respuestas, emitir eventos. Delega el cálculo a `internal/domain`.
-
-## `internal/client`
-
-Representa una conexión WebSocket. Encapsula:
-
-- `conn *websocket.Conn`
-- `send chan []byte` (buffer acotado, descarta si se llena)
-- `role` (`teacher` | `student`)
-- `id`, `nickname`, `avatarSeed`, `email`
-
-Una goroutine lee, otra escribe. El cierre siempre es ordenado por el cliente.
-
-## `internal/domain`
-
-Lógica pura, sin red:
-
-- `Scoring`: `Score(correct bool, elapsed, total time.Duration) int`
-- `Ranking`: ordena puntajes y devuelve top N + posición propia
-- `Avatar`: `Derive(seed string) Avatar` → `{ shape, color, initial }`
-
-## `internal/protocol`
-
-Define los structs de mensajes, el envelope y los `type` constantes. Es el
-contrato entre backend y frontend. Documentado en `protocolo-websocket.md`.
-
-## `web/`
-
-Assets embebidos con `//go:embed`:
-
-- `web/index.html` — landing (elegir docente o alumno)
-- `web/teacher.html` + `web/teacher.js` + `web/teacher.css`
-- `web/play.html` + `web/play.js` + `web/play.css`
-- `web/shared.css`, `web/shared.js`
-
-## Dependencias permitidas
-
-- `github.com/coder/websocket`
-- Biblioteca estándar.
-
-Cualquier otra dependencia requiere un ADR.
-
-docs/02-arquitectura/protocolo-websocket.md
-markdown
-
-# Protocolo WebSocket
-
-## Envelope
-
-Todos los mensajes son texto JSON con esta forma:
+Una conexión a `/ws` del mismo origen por cliente. Todos los mensajes de
+aplicación son objetos JSON de texto con `type`, `ts` (Unix ms del emisor)
+y `payload` (objeto). El reloj del servidor determina la validez y el puntaje.
+Los valores de credenciales de los ejemplos son ficticios.
 
 ```json
-{ "type": "string", "ts": 1717000000000, "payload": { } }
+{"type":"student.join","ts":1717000000000,"payload":{"roomCode":"AB23","nickname":"Ana"}}
 ```
-- type: identificador del mensaje.
-- ts: timestamp Unix ms del emisor (informativo, no autoritativo).
-- payload: objeto específico del tipo.
 
-Convención de nombres
+El primer mensaje identifica el rol mediante creación, ingreso o reconexión.
+Después, el servidor determina la sala y la identidad por la conexión.
+Ningún mensaje puede cambiar de sala, indicar el tenant o actuar por otro
+alumno. Para volver a ingresar se abre una conexión nueva.
 
-- Cliente → Servidor: <entidad>.<acción> (student.join, answer.submit).
-- Servidor → Cliente: <entidad>.<evento> (question.show, room.snapshot).
+## Cliente → servidor
 
-## Mensajes del alumno → servidor
+| Mensaje | Campos de `payload` | Resultado |
+|---|---|---|
+| `teacher.create` | `accessToken`, secreto de instancia | `teacher.created` con código, token de sala y estado de lobby |
+| `teacher.reconnect` | `teacherToken` | `room.snapshot` docente |
+| `student.join` | `roomCode`, `nickname`, `email` opcional, también admite `null` en email | `student.joined` con identidad, token y estado |
+| `student.reconnect` | `sessionToken` | `room.snapshot` propio |
+| `teacher.start` | `{}` | Primera `question.show` desde el lobby |
+| `student.answer` | `questionId`, `optionId` | `answer.ack` solo al emisor |
+| `teacher.closeQuestion` | `questionId` | `question.results` si la pregunta sigue abierta |
+| `teacher.advance` | `questionId` | Desde resultados, `question.show` o `session.finished` |
+| `teacher.close` | `{}` | `room.closed` y fin de las conexiones de la sala |
 
-### `student.join`
+El servidor valida `accessToken` contra `TEACHER_TOKEN` antes de crear una sala.
+Solo admite una sala activa por instancia y un quiz cargado desde `QUIZ_PATH`.
+El código tiene cuatro caracteres alfanuméricos, excluye `0`, `O`, `1` e `I`
+y se compara sin distinguir mayúsculas. La capacidad es 200 alumnos más el
+docente. Una sesión de alumno en gracia conserva su plaza. Una reconexión
+no crea una nueva alta ni consume una plaza.
+
+### Validación de nickname
+
+Aplicar `strings.TrimSpace`. Admitir 1–20 puntos de código, letras Unicode
+(`\p{L}`), números (`\p{N}`), espacio, `-`, `_` y `.`. Rechazar entradas
+vacías, emojis y símbolos de formato. Mostrar el nombre como texto plano.
+El servidor resuelve repeticiones con `strings.EqualFold` y sufijos sucesivos
+sin reutilizarlos (`Ana`, `ana (2)`). Validar la entrada antes del sufijo.
+Ver [ADR-0013](../03-adr/ADR-0013-identidad-del-alumno.md).
+
+### Creación e ingreso
 
 ```json
-{ "type": "student.join", "payload": {
-    "roomCode": "AB12",
-    "nickname": "Ana",
-    "email": "ana@frba.utn.edu.ar"
-}}
+{"type":"teacher.create","ts":1716999999900,"payload":{"accessToken":"ejemplo-instancia"}}
 ```
-`email` es opcional (`null` o ausente). El servidor no rechaza nicknames
-duplicados; en una colisión case-insensitive agrega el sufijo `(N)` al display
-name.
-
-### Respuesta exitosa: `student.joined`
-```json
-{ "type": "student.joined", "payload": {
-    "studentId": "s_a1b2c3d4",
-    "sessionToken": "tok_xxx",
-    "avatarSeed": "ana-7f3a",
-    "snapshot": { ...mismo payload que room.snapshot... }
-}}
-```
-`payload.nickname` es el **display name resuelto** y puede diferir del nickname
-tipeado por el usuario debido al sufijo agregado en una colisión.
-`sessionToken` debe guardarse en `localStorage`. Es la única forma de
-recuperar la sesión tras un corte o recarga.
-
-### `student.reconnect`
-```json
-{ "type": "student.reconnect", "payload": { "sessionToken": "tok_xxx" } }
-```
-Respuesta: `room.snapshot`. Si el token es inválido o venció el período de gracia → `session_expired`. Si ya hay otra conexión activa con ese token, aplica takeover (ADR-0011): la conexión vieja se cierra con código 4000 y razón `session.takeover`, la nueva gana.
-
-### `student.answer`
-```json 
-{ "type": "student.answer", "payload": {
-    "questionId": "q3",
-    "optionId": "b"
-}}
-```
-El servidor responde `answer.ack { accepted: true|false, reason? }`.
-Rechazos: `question_closed`, `invalid_option`.
-
-## Mensajes del docente → servidor
-
-### `teacher.create`
-
-Crea una sala nueva. El quiz se toma del `QUIZ_PATH` cargado al arrancar el
-servidor (v1 soporta un quiz global).
 
 ```json
-{ "type": "teacher.create", "payload": { } }
+{
+  "type":"teacher.created","ts":1716999999950,
+  "payload":{
+    "roomCode":"AB23","teacherToken":"ejemplo-sala",
+    "snapshot":{"roomCode":"AB23","phase":"lobby","participants":0,"teacherConnected":true,"self":{"role":"teacher"}}
+  }
+}
 ```
 
-### Respuesta: `teacher.created`
 ```json
-{ "type": "teacher.created", "payload": {
-    "roomCode": "AB12",
-    "teacherToken": "tok_yyy",
-    "snapshot": { ...mismo payload que room.snapshot... }
-}}
+{
+  "type":"student.joined","ts":1717000000010,
+  "payload":{
+    "studentId":"s_abc","nickname":"Ana","avatarSeed":"ana-7f3a",
+    "sessionToken":"ejemplo-alumno",
+    "snapshot":{
+      "roomCode":"AB23","phase":"lobby","participants":1,"teacherConnected":true,
+      "self":{"role":"student","studentId":"s_abc","nickname":"Ana","avatarSeed":"ana-7f3a","score":0,"rank":null}
+    }
+  }
+}
 ```
-El docente debe guardar `teacherToken` (localStorage) para poder reconectar.
 
-`teacher.reconnect`
+`snapshot` tiene la misma estructura que el payload de `room.snapshot`.
+Cada cliente guarda en `localStorage` únicamente su propio token de reconexión
+para esa sala. El secreto de instancia no se devuelve. La semilla deriva
+del nombre resuelto. El email no se usa para buscar o recuperar sesiones.
+
+## Control de la partida
+
+| Fase actual | Acción válida | Nueva fase | Evento para la sala |
+|---|---|---|---|
+| `lobby` | `teacher.start` | `question_open` | `question.show` |
+| `question_open` | `teacher.closeQuestion` o vencimiento | `question_closed` | `question.results` |
+| `question_closed` | `teacher.advance`, quedan preguntas | `question_open` | `question.show` |
+| `question_closed` | `teacher.advance`, última pregunta | `finished` | `session.finished` |
+| Cualquier fase activa | `teacher.close` | Sala eliminada | `room.closed` |
+
+**Cerrar pregunta** deja los resultados visibles hasta **Siguiente**. El
+servidor comprueba la fase y el ID en la misma operación que la transición.
+Un temporizador obsoleto no hace nada. Un comando duplicado, fuera de fase
+o para otra pregunta recibe `invalid_state` sin cambiar la sala. Si coinciden
+el reloj y el cierre manual se publica un único resultado. El temporizador
+nunca abre automáticamente la siguiente pregunta.
+
+### Respuesta y confirmación
+
 ```json
-{ "type": "teacher.reconnect", "payload": { "teacherToken": "tok_yyy" } }
+{"type":"student.answer","ts":1717000002200,"payload":{"questionId":"q1","optionId":"b"}}
 ```
 
-Respuesta: `room.snapshot`. No aplica grace period. El `teacherToken` es válido
-mientras la sala exista. Si la sala fue cerrada (`teacher.close`) →
-`session_expired`. Si el docente ya tenía otra conexión activa, aplica takeover
-(ADR-0011).
+```json
+{"type":"answer.ack","ts":1717000002250,"payload":{"accepted":true}}
+```
 
-`teacher.start`
-Inicia la partida (lobby → question_open con la primera pregunta).
+```json
+{"type":"answer.ack","ts":1717000021000,"payload":{"accepted":false,"reason":"question_closed"}}
+```
 
-`teacher.advance`
-Cierra la pregunta actual y avanza a la siguiente, o a `finished` si era la última.
+Aceptar respuestas solo para la pregunta abierta con `startsAt ≤ receivedAt < endsAt` y antes
+del cierre manual efectivo. Al alcanzar `endsAt` se cierra aunque el callback
+del temporizador se demore. El servidor ordena las operaciones de la sala.
+Una respuesta posterior al cierre o para otra pregunta recibe `question_closed`.
+Una opción inexistente en la pregunta abierta recibe `invalid_option`.
+Un rechazo conserva la última respuesta válida. Cada aceptación reemplaza
+opción y tiempo anteriores. Para el puntaje se usa la duración original,
+incluso si hay cierre anticipado. Al cerrar se consolida una sola respuesta
+por alumno. Ninguna confirmación se retransmite a otros participantes.
 
-`teacher.close`
-Cierra la sala y descarta el estado.
-
-## Mensajes servidor → cliente (broadcast)
-
-### Formato de texto enriquecido
-
-Los campos de texto de pregunta y opciones (`question.text`, `options[].text`) **no son strings**: son arrays de nodos AST que el cliente renderiza sin parsear markdown (ADR-0010). Formato:
-
-- `{"t": "text", "c": "..."}` — texto plano; `\n` se renderiza como `<br>`.
-- `{"t": "bold", "c": "..."}`
-- `{"t": "italic", "c": "..."}`
-- `{"t": "code", "c": "..."}` — inline code
-- `{"t": "codeblock", "c": "..."}` — bloque de código; `\n` preservado
-- `{"t": "link", "c": "...", "href": "https://..."}` — `href` validado
-  server-side; solo `http` y `https`
-
-Sin anidamiento en v1. Los nodos contienen texto plano en `c`, nunca HTML.
-
-Los nicknames y títulos son texto plano, **no** admiten markdown.
+## Estado y eventos del servidor
 
 ### `room.snapshot`
 
-Emitido al conectar o reconectar. Contiene todo el estado necesario para
-renderizar. Es la única fuente de verdad para el cliente tras una reconexión.
+Al reconectar, reemplazar la vista local completa. `participants` cuenta las
+plazas ocupadas y `teacherConnected` permite recuperar el aviso de desconexión.
+En el lobby se actualiza el conteo con snapshots por rol, agrupando cambios
+concurrentes. No incluir listas de personas, correos, tokens ni respuestas ajenas.
+`self` docente contiene solo `role: "teacher"`. Para el alumno, `rank` vale
+`null` hasta que exista clasificación.
 
 ```json
-{ "type": "room.snapshot", "payload": {
-    "roomCode": "AB12",
-    "phase": "question_open",
-    "question": {
-      "id": "q3", "index": 3, "total": 10,
-      "text": [ {"t":"text","c":"Dado "}, {"t":"code","c":"x=5"}, ... ],
-      "options": [
-        {"id":"a","text":[{"t":"code","c":"ls"}]},
-        ...
+{
+  "type":"room.snapshot","ts":1717000003000,
+  "payload":{
+    "roomCode":"AB23","phase":"question_open","participants":2,"teacherConnected":true,
+    "question":{
+      "id":"q1","index":0,"total":10,
+      "text":[{"t":"text","c":"¿Qué comando lista archivos?"}],
+      "options":[
+        {"id":"a","text":[{"t":"code","c":"cd"}]},
+        {"id":"b","text":[{"t":"code","c":"ls"}]}
       ],
-            "startsAt": 1717000000000,
-      "endsAt": 1717000030000
+      "startsAt":1717000001000,"endsAt":1717000021000
     },
-    "self": { "studentId": "s_abc", "score": 1240, "rank": 12 },
-    "leaderboard": [{ "nickname": "Ana", "score": 1500, "rank": 1 }, ...],
-    "participants": 200
-}}
-```
-Para docente, `self` es `{ "role": "teacher" }`.
-
-### `question.show`
-Igual a la parte `question` del snapshot, emitido a todos. Incluye `startsAt`
-(Unix ms) junto a `endsAt`.
-
-### `question.results`
-```json
-{ "type": "question.results", "payload": {
-    "questionId": "q3",
-    "correctOptionId": "b",
-    "counts": { "a": 12, "b": 98, "c": 20, "d": 10 },
-    "leaderboardTop": [ ... ]
-}}
+    "self":{"role":"student","studentId":"s_abc","nickname":"Ana","avatarSeed":"ana-7f3a","score":0,"rank":null,"optionId":"b"},
+    "leaderboard":[]
+  }
+}
 ```
 
-### `leaderboard.update`
-Emitido cada ≤500 ms durante `question_open`. Top 5 + posición propia.
-
-### `session.finished`
-```json
-{ "type": "session.finished", "payload": {
-    "podium": [ {"nickname":"Ana","score":1500}, ... ],
-    "self": { "score": 1240, "rank": 12 }
-}}
-```
-
-### `session.takeover`
-Enviado a la conexión que pierde una sesión por takeover (ADR-0011). El servidor también cierra la conexión con WebSocket close code 4000 y razón `session.takeover`.
-```json
-{ "type": "session.takeover", "payload": {
-    "reason": "nueva_conexion_detectada"
-}}
-```
-El cliente que lo recibe debe dejar de reconectar y mostrar un aviso.
-
-### `error`
-```json
-{ "type": "error", "payload": { "code": "session_expired", "message": "..." } }
-```
-
-### `teacher.disconnected` (broadcast a alumnos)
-Cuando el docente pierde la conexión, los alumnos reciben este evento. El juego **no se pausa** (el timer sigue). Cuando el docente reconecta, recibe `room.snapshot` con el estado vigente.
-```json
-{ "type": "teacher.disconnected", "payload": { "graceSecs": 60 } }
-```
-
-### `teacher.reconnected` (broadcast a alumnos)
-```json
-{ "type": "teacher.reconnected", "payload": { } }
-```
-
-### Tabla códigos de error
-| `code` | Significado |
+| Fase | Campos adicionales al estado común |
 |---|---|
-| `room_not_found` | El código de sala no existe |
-| `room_full` | La sala alcanzó el máximo de alumnos (200) |
-| `nickname_invalid` | Fuera de 1–20 caracteres o con caracteres no permitidos |
-| `session_expired` | Token de reconexión inválido o vencido |
-| `question_closed` | Respuesta fuera de la ventana |
-| `invalid_option` | Opción inexistente para la pregunta |
-| `not_teacher` | Acción docente desde conexión de alumno |
+| `lobby` | Ninguno. Mostrar solo el contador y la vista propia. |
+| `question_open` | `question`, `leaderboard` y `self.optionId` del alumno (última opción válida o `null`). Sin solución ni distribución. |
+| `question_closed` | Conservar los campos de pregunta y añadir `results` con `questionId`, `correctOptionId` y `counts`. Usar el ranking consolidado. |
+| `finished` | `podium` y resultado final propio en `self`. |
 
-## Modelo de identidad
+### `question.show` y contenido
 
-- `studentId` = identidad.
-- `nickname` = display, no único.
-- `sessionToken` = reconnect.
+El payload es el objeto `question` del ejemplo. `index` comienza en cero,
+`total` es el número de preguntas y los tiempos son Unix ms del servidor.
+Al cambiar de pregunta se limpia la selección anterior. Los campos `text`
+de preguntas y opciones son arrays de nodos planos del AST (ADR-0010).
 
-## Reglas de robustez
+| `t` | Contenido |
+|---|---|
+| `text` | `c` contiene texto plano. Renderizar cada `\n` como salto de línea. |
+| `bold`, `italic`, `code`, `codeblock` | Texto en `c`, preservando saltos en bloques |
+| `link` | Texto en `c` y `href` validado en el servidor, solo HTTP o HTTPS |
 
-Buffer de envío por cliente: 32 mensajes. Si se llena, se descartan los mensajes de ranking (no críticos) antes que los eventos de control.
+Sin nodos anidados, HTML ejecutable ni Markdown sin procesar. Los títulos
+y apodos son texto plano. Crear nodos DOM, nunca usar `innerHTML`.
 
-Ping/pong cada 20 s. Sin pong en 40 s → desconexión → período de gracia 60 s.
+### Ranking, resultados y podio
 
-Tamaño máximo de mensaje entrante: 4 KB.
+Las entradas públicas contienen solo `nickname` resuelto, `score` y `rank`
+(desde 1). La clasificación pública se limita al top 5 y el podio al top 3.
+Cada alumno recibe además su propio `self` con `score` y `rank`. El docente
+recibe la vista agregada sin posición personal.
 
-## Validación de nickname
+- `leaderboard.update` lleva `leaderboard` y `self`. Durante la pregunta,
+  dejar al menos 500 ms entre actualizaciones. Calcular sobre la última
+  respuesta válida sin acumular puntos por reintentos.
+- `question.results` incluye todos los IDs de opción con sus conteos, incluso
+  ceros. El alumno recibe también su selección final o `null` en `self.optionId`.
+- `session.finished` lleva `podium` y `self`. El podio permanece hasta el cierre.
 
-- Longitud: 1–20 caracteres después de `strings.TrimSpace`.
-- Caracteres permitidos: letras Unicode (`\p{L}`), dígitos (`\p{N}`),
-  espacio, `-`, `_`, `.`. **No** se permiten emojis ni símbolos de formato.
-- Se rechaza si queda vacío tras el trim.
-- El nickname es **texto plano**: no se interpreta como markdown. El cliente
-  lo renderiza siempre con `textContent`.
+```json
+{
+  "type":"question.results","ts":1717000021000,
+  "payload":{
+    "questionId":"q1","correctOptionId":"b","counts":{"a":0,"b":1},
+    "leaderboardTop":[{"nickname":"Ana","score":1469,"rank":1},{"nickname":"Beto","score":0,"rank":2}],
+    "self":{"score":1469,"rank":1,"optionId":"b"}
+  }
+}
+```
+
+### Reconexión, reemplazo y cierre
+
+- Ping cada 20 s. Sin pong en 40 s, declarar la desconexión. El alumno
+  conserva la sesión durante los 60 s siguientes. Al cumplirse el plazo,
+  invalidar su token y liberar la plaza. Reintentar desde 500 ms con
+  espera exponencial limitada a 5 s.
+- `teacher.disconnected` y `teacher.reconnected` llevan `{}` y se envían
+  a los alumnos. El reloj sigue corriendo. El `teacherToken` vale hasta
+  `teacher.close`, sin plazo de gracia. Al volver, el docente recibe el
+  snapshot correspondiente a la fase vigente.
+- Para ambos roles una reconexión válida reemplaza la conexión anterior
+  (ADR-0011). Intentar enviar `session.takeover` con
+  `{"reason":"nueva_conexion_detectada"}` y cerrar la anterior con código
+  4000 y razón `session.takeover`. Cualquiera de las señales detiene sus
+  reintentos. La conexión reemplazada no puede modificar la sala.
+- `room.closed` lleva `{}`. Mostrar el cierre y dejar de reconectar. Invalidar
+  los tokens de sala y liberar el estado individual sin esperar la operación
+  de estadísticas. Si se perdió el evento, el token recibe `session_expired`.
+  El reporte docente queda fuera del flujo WebSocket de juego (RF-17).
+
+### Errores
+
+```json
+{"type":"error","ts":1717000000050,"payload":{"code":"session_expired","message":"La sesión ya no está vigente."}}
+```
+
+| `error.payload.code` | Significado |
+|---|---|
+| `room_not_found` | Código inexistente |
+| `room_full` | No hay plaza para otra alta |
+| `room_active` | Ya hay una sala activa en la instancia |
+| `nickname_invalid` | El nombre ingresado no cumple el formato |
+| `session_expired` | Token de reconexión desconocido, vencido o de sala cerrada. Detener reintentos. |
+| `not_teacher` | Credencial de instancia inválida o acción docente desde una conexión de alumno |
+| `invalid_state` | Comando fuera de fase, para otra pregunta o intento de volver a asociar la conexión |
+
+Las acciones docentes sin autorización siempre reciben `not_teacher`.
+Los rechazos de respuesta se indican en `answer.ack.reason`. El máximo
+entrante es 4 KB. En la cola de 32 mensajes por cliente descartar primero
+actualizaciones de ranking antes que eventos de control.

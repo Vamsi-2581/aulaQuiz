@@ -7,7 +7,7 @@
   La arquitectura es multi-tenant-ready (ver `modelo-tenant.md`), pero la
   operación en v1 es single-tenant.
 - Quiz de preguntas multiple-choice con una única respuesta correcta.
-- Quizzes cargados desde archivos JSON validados al arrancar (`formato-quiz.md`).
+- Un quiz cargado desde un archivo JSON validado al arrancar (`formato-quiz.md`).
 - Registro efímero del alumno (nickname obligatorio, email institucional opcional).
 - Avatar generado localmente a partir del nickname.
 - Puntaje con bonus por velocidad, ranking en vivo y podio de ganadores al final.
@@ -41,7 +41,7 @@
 significa:
 
 - Un docente, una sala activa, un quiz en curso.
-- Los quizzes se cargan desde `quizzes/*.json` al arrancar.
+- Usar el único archivo indicado por `QUIZ_PATH`. La selección entre varios quizzes queda para después de v1.
 - Las estadísticas de cada partida cerrada se persisten en PostgreSQL
   si el guardado tiene éxito. Una caída de la base no interrumpe la clase.
 - No hay cuentas de alumno.

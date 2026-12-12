@@ -9,7 +9,7 @@
 
 ## En sala
 
-1. Ve un avatar generado, su nickname y la lista de compañeros.
+1. Ve su avatar, el nombre devuelto por el servidor (por ejemplo, `Ana (2)`) y el conteo agregado de alumnos.
 2. Espera el inicio de la partida.
 
 ## Por pregunta
@@ -27,26 +27,22 @@
 
 ## Estados del cliente alumno
 
-    [join] --entrar--> [lobby] --question.show--> [answering]
-                                                       |
-                                          question.results
-                                                       v
-                                                   [feedback]
-                                                       |
-                                          (siguiente pregunta)
-                                                       v
-                                                   [answering] ...
-                                                       |
-                                          session.finished
-                                                       v
-                                                    [podium]
+    ingreso → lobby → pregunta abierta → resultados
+    resultados → siguiente pregunta (question.show)
+    resultados de la última pregunta → podio (session.finished)
+    cualquier fase → fin de la sesión (room.closed)
 
 ## Desconexión
 
-En cualquier estado, si se pierde la conexión:
+Ante un corte involuntario, conserva la plaza durante 60 s desde que el servidor detecta la desconexión.
 - Se muestra un overlay "Reconectando..." (sin bloquear el render).
 - Se reintenta con backoff: 500 ms, 1 s, 2 s, 4 s, 5 s (tope).
 - Al reconectar, se reemplaza el estado local con el `room.snapshot` recibido.
+  Se recupera la última selección aceptada si la pregunta sigue abierta,
+  los resultados si ya cerró o el podio si terminó la partida.
+- Ante `session_expired` se vuelve al ingreso. Ante `session.takeover` o
+  cierre 4000 se muestra el aviso de reemplazo sin reintentar.
+- Al recibir `room.closed` termina la sesión y se descarta el token de sala.
 
 ## Restricciones del cliente
 

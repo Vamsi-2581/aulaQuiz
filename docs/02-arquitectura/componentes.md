@@ -2,19 +2,19 @@
 
 ## `cmd/aulaquiz/main.go`
 
-Punto de entrada. Lee configuración por env (`PORT`, `QUIZ_PATH`), arma el
+Punto de entrada. Lee configuración por env (`PORT`, `QUIZ_PATH`, `TEACHER_TOKEN`, `ALLOWED_ORIGIN`, `DATABASE_URL`), arma el
 router, monta los assets embebidos y arranca `http.Server`.
 
 ## `internal/hub`
 
 Registro de salas activas. API mínima:
 
-- `Create() *Room`
+- `Create() (*Room, error)`
 - `Get(code string) (*Room, bool)`
 - `Delete(code string)`
 
-Protegido por `sync.RWMutex`. En v1 una sala por código; no hay límite de
-salas concurrentes en el código, pero la operación asume una activa.
+Protegido por `sync.RWMutex`. En v1 solo puede existir una sala activa.
+Crear una segunda sala devuelve `room_active` sin reemplazar la primera.
 
 ## `internal/room`
 
@@ -38,11 +38,11 @@ registrar respuestas, emitir eventos. Delega el cálculo a `internal/domain`.
 Representa una conexión WebSocket. Encapsula:
 
 - `conn *websocket.Conn`
-- `send chan []byte` (buffer acotado, descarta si se llena)
+- `send chan []byte` (32 mensajes, prioriza control sobre ranking)
 - `role` (`teacher` | `student`)
 - `id`, `nickname`, `avatarSeed`, `email`
 
-Una goroutine lee, otra escribe. El cierre siempre es ordenado por el cliente.
+Una goroutine lee, otra escribe. El servidor puede cerrar la conexión anterior en un takeover.
 
 ## `internal/domain`
 
@@ -50,7 +50,7 @@ Lógica pura, sin red:
 
 - `Scoring`: `Score(correct bool, elapsed, total time.Duration) int`
 - `Ranking`: ordena puntajes y devuelve top N + posición propia
-- `Avatar`: `Derive(seed string) Avatar` → `{ shape, color, initial }`
+- `Avatar`: el servidor deriva la semilla del nombre resuelto. El cliente calcula forma, color e inicial (ADR-0009).
 
 ## `internal/protocol`
 

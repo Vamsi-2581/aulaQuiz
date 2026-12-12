@@ -34,7 +34,7 @@ El envío de una respuesta y la recepción del ACK debe completarse en
 ## RNF-06 — Tolerancia a fallos de red
 
 - Reconexión automática con backoff exponencial (mín. 500 ms, máx. 5 s).
-- Período de gracia de sesión: 60 s.
+- El alumno tiene 60 s de gracia. El docente puede reconectar mientras exista la sala.
 - El estado del cliente debe poder reconstruirse desde un `room.snapshot`.
 
 ## RNF-07 — Simplicidad operativa
