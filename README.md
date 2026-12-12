@@ -6,6 +6,11 @@ simultáneamente por Zoom**.
 
 ![first-banner image](img/banner.jpg)
 
+## Reglas y seguridad
+
+Antes de proponer cambios, revisá [las reglas del proyecto](AGENTS.md).
+Para comunicar una vulnerabilidad usá el [canal privado](SECURITY.md).
+
 ## Principios de diseño
 
 1. **El cliente es el recurso escaso.** Zoom ya consume ~1–1.5 GB de RAM en el alumno.

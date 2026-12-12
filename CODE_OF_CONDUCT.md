@@ -31,7 +31,10 @@ comunicación relacionada.
 
 ## Reportes
 
-Si vivís o presenciás una situación inaceptable, escribí a `<email-del-maintainer>`.
+Si vivís o presenciás una situación inaceptable, escribí en privado a
+[hola@dperalta.com.ar](mailto:hola@dperalta.com.ar). Evitá exponer datos
+personales en issues o PRs públicos.
+
 Los reportes se tratan con confidencialidad. El maintainer puede tomar cualquier
 acción que considere apropiada, desde una advertencia hasta el bloqueo del
 usuario del proyecto.
