@@ -3,8 +3,8 @@
 > **Estado de la guía y referencias:** Esta guía traduce las decisiones de la [especificación de despliegue](./02-arquitectura/despliegue.md) y del [ADR-0014 (PostgreSQL y ChameleonDB)](./03-adr/ADR-0014-postgresql-chameleondb.md).
 >
 > **Distinción entre instrucciones planificadas y probadas:**
-> - **Planificado (sin validar contra el binario y migraciones finales):** todos los comandos, variables de entorno, unidad `systemd`, configuración de Nginx, esquema de roles/migraciones en PostgreSQL y procedimientos de respaldo descritos aquí corresponden al diseño objetivo y **aún no fueron validados** contra el binario Go final ni contra las migraciones versionadas definitivas (pendiente de los issues **#5** y **#32**).
-> - **Probado en entorno real:** ninguno todavía; la validación operativa completa forma parte de la lista previa al piloto (ver sección [Validación pendiente antes del piloto](#6-validación-pendiente-antes-del-piloto)).
+> - **Ya disponible para probar hoy (tras #55 y cierre de #5):** el servidor base en Go ya compila y valida `PORT`, `QUIZ_PATH`, `ALLOWED_ORIGIN` y `TEACHER_TOKEN`.
+> - **Pendiente antes del piloto:** la conexión mediante `DATABASE_URL` y las migraciones SQL versionadas y revisadas (**#32**), el ping periódico de WebSocket, la validación operativa completa de `systemd`/Nginx/respaldos en entorno real, la prueba de carga de 200 estudiantes y la simulación de caída de base de datos (ver sección [Validación pendiente antes del piloto](#6-validación-pendiente-antes-del-piloto)).
 
 ## Modalidades de despliegue
 
@@ -55,7 +55,7 @@ Creá `/etc/aulaquiz/aulaquiz.env` con permisos `0640` (`root:aulaquiz`) usando 
 ```ini
 PORT=8080
 QUIZ_PATH=/etc/aulaquiz/quizzes/clase.json
-ALLOWED_ORIGIN=https://quiz.example.com
+ALLOWED_ORIGIN=https://quiz.ejemplo.edu
 TEACHER_TOKEN=reemplazar_con_token_generado
 DATABASE_URL=postgres://aulaquiz_app:reemplazar_con_clave_app@db.ejemplo.edu:5432/aulaquiz?sslmode=require
 ```
@@ -64,7 +64,7 @@ Descripción de las 5 variables de entorno:
 
 - `PORT`: puerto HTTP/WebSocket en el que escucha el binario Go (valor por defecto: `8080`).
 - `QUIZ_PATH`: ruta al archivo JSON del cuestionario cargado al iniciar la instancia.
-- `ALLOWED_ORIGIN`: origen exacto permitido para conexiones WebSocket (esquema + dominio + puerto si aplica, por ejemplo `https://quiz.example.com`).
+- `ALLOWED_ORIGIN`: origen exacto permitido para conexiones WebSocket (esquema + dominio + puerto si aplica, por ejemplo `https://quiz.ejemplo.edu`).
 - `TEACHER_TOKEN`: secreto de la instancia para autenticar al docente; **nunca debe compartirse entre docentes** ni reutilizarse entre instancias distintas.
 - `DATABASE_URL`: cadena de conexión PostgreSQL para el **rol de aplicación sin permisos DDL**. Para bases de datos remotas (o en plataformas gestionadas), exigir siempre TLS (`sslmode=require` o superior).
 
@@ -173,11 +173,11 @@ De acuerdo con el [ADR-0014](./03-adr/ADR-0014-postgresql-chameleondb.md):
 
 ### Respaldos con `pg_dump` / `pg_restore` y prueba de restauración
 
-Realizá respaldos periódicos de la base de datos PostgreSQL en formato custom (`-Fc`) y de los archivos JSON de cuestionarios en `/etc/aulaquiz/quizzes/`:
+Realizá respaldos periódicos de la base de datos PostgreSQL en formato custom (`-Fc`) y de los archivos JSON de cuestionarios en `/etc/aulaquiz/quizzes/`. Para operaciones remotas con `pg_dump`, `createdb` y `pg_restore`, exigí siempre TLS con verificación de certificado y hostname mediante `PGSSLMODE=verify-full` y `PGSSLROOTCERT=/ruta/a/ca.crt` (o `sslmode=verify-full&sslrootcert=/ruta/a/ca.crt` en la URI de conexión), ya que con la configuración por defecto el cliente de PostgreSQL puede conectarse sin cifrado:
 
 ```bash
 # Respaldo lógico consistente de la base PostgreSQL (sin detener la aplicación)
-pg_dump -Fc --no-owner --no-acl -h db.ejemplo.edu -U aulaquiz_migrator -d aulaquiz \
+PGSSLMODE=verify-full PGSSLROOTCERT=/ruta/a/ca.crt pg_dump -Fc --no-owner --no-acl -h db.ejemplo.edu -U aulaquiz_migrator -d aulaquiz \
   -f "/var/backups/aulaquiz/aulaquiz-$(date +%F).dump"
 
 # Respaldo de cuestionarios
@@ -188,10 +188,10 @@ sudo tar -czf "/var/backups/aulaquiz/quizzes-$(date +%F).tar.gz" -C /etc/aulaqui
 
 ```bash
 # Crear base temporal para validar el respaldo
-createdb -h db.ejemplo.edu -U aulaquiz_migrator aulaquiz_restore_test
+PGSSLMODE=verify-full PGSSLROOTCERT=/ruta/a/ca.crt createdb -h db.ejemplo.edu -U aulaquiz_migrator aulaquiz_restore_test
 
 # Restaurar en la base separada
-pg_restore --no-owner --no-acl -h db.ejemplo.edu -U aulaquiz_migrator \
+PGSSLMODE=verify-full PGSSLROOTCERT=/ruta/a/ca.crt pg_restore --no-owner --no-acl -h db.ejemplo.edu -U aulaquiz_migrator \
   -d aulaquiz_restore_test "/var/backups/aulaquiz/aulaquiz-$(date +%F).dump"
 ```
 
@@ -221,9 +221,9 @@ pg_restore --no-owner --no-acl -h db.ejemplo.edu -U aulaquiz_migrator \
 
 ## 6. Validación pendiente antes del piloto
 
-Los siguientes puntos permanecen **pendientes de validación** y deben completarse antes de habilitar el piloto:
+Estado actual tras el merge de **#55** y el cierre de **#5** (distinción entre lo ya validable hoy y lo pendiente antes del piloto):
 
-- **Issue #5 (`[0.3]`):** estructura base del binario Go y del servidor HTTP/WebSocket (validación de variables de entorno `PORT`, `QUIZ_PATH`, `ALLOWED_ORIGIN`, `TEACHER_TOKEN`, `DATABASE_URL` y compilación reproducible).
-- **Issue #32 (`[4.1]`):** definición del ADR del driver Go para PostgreSQL y aplicación de las migraciones SQL versionadas y revisadas (incluyendo creación del tenant por defecto y verificación de permisos del rol de aplicación sin DDL).
+- **Ya disponible para probar hoy (#55 mergeado / #5 cerrado):** el servidor base en Go ya compila y valida las variables de entorno `PORT`, `QUIZ_PATH`, `ALLOWED_ORIGIN` y `TEACHER_TOKEN`.
+- **Pendiente antes del piloto — Issue #32 (`[4.1]`):** conexión mediante `DATABASE_URL`, definición del ADR del driver Go para PostgreSQL y aplicación de las migraciones SQL versionadas y revisadas (incluyendo creación del tenant por defecto y verificación de permisos del rol de aplicación sin DDL), junto con el ping periódico de WebSocket.
 - **Prueba de carga:** validar el comportamiento con **200 estudiantes + 1 docente** concurrentes verificando latencia **p95 < 200 ms**.
 - **Simulación de caída de base de datos (DB-down):** comprobar en entorno de pruebas el inicio sin PostgreSQL, la caída durante una partida activa, la liberación inmediata al cerrar la sala, la notificación al docente en la UI ante fallo de guardado y el descarte sin pérdida de privacidad.
